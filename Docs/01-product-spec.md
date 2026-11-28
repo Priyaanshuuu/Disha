@@ -44,6 +44,8 @@ Many Indian government portals are built around the department's process, not ar
 └────────────────────────────┘
 ```
 
+Chrome docks the side panel on the **right** by default [verified], which satisfies the "agent on the left or right side of the screen" requirement. A left-side floating in-page widget is roadmap, not part of the two-day scope.
+
 ### 4.2 States
 
 | State | What the user sees | What is happening |
@@ -123,20 +125,22 @@ repeat · slower · louder · go back · I'm stuck · start over · stop · "wha
 | F8 | Safety: never read or send sensitive fields; never auto-click submit / pay |
 | F9 | Honest "not found" answers and one clarifying question |
 | F10 | Type-instead fallback |
+| F14 | **Promoted to P0:** instant client-side volume ducking on barge-in; reliability is prioritised over features |
+| F16 | Live element map from the current page (compact, redacted) plus a polite offline crawl of 2–3 portals producing hand-verified flow cards; live snapshot always wins over cards |
+| F17 | Language capability matrix: 22 languages on speech input, ~10–11 with speech output, honest captions-only elsewhere |
 
 ### P1 — if time allows
 
 | # | Requirement |
 |---|---|
 | F11 | One more Indian language end to end, including speech output |
-| F12 | Flow cards (playbooks) for 2–3 tasks |
+| F12 | Extra flow cards beyond the 2–3 demo tasks |
 | F13 | Hidden developer overlay showing latency per stage |
-| F14 | Instant client-side volume ducking on barge-in |
 | F15 | "Repeat" and "slower" voice commands |
 
 ### P2 — roadmap, not for this deadline
 
-Mock portal + embeddable script · anonymous "where users get stuck" analytics · screenshot-based grounding · mobile · official department embed.
+Embeddable official script (the local mock portal is now a demo fallback, not roadmap) · anonymous "where users get stuck" analytics · screenshot-based grounding · mobile · official department embed.
 
 ## 7. Non-functional requirements
 
@@ -147,6 +151,10 @@ Mock portal + embeddable script · anonymous "where users get stuck" analytics �
 | Reliability | Survives full page reloads; reconnects after a network blip without a manual restart |
 | Privacy | No audio stored. No page text stored. Logs carry timings and IDs, not transcripts, by default |
 | Performance | Page snapshot under ~50 ms on a typical page; overlay stays smooth while scrolling |
+| RPC contract | Every agent↔panel call ≤15 KiB UTF-8, zod-validated, with a 1.5–3 s timeout [verified limit] |
+| Reliability SLO | Flow completion ≥9/10 rehearsals; first-try element ≥90%; barge-in ≥8/10; p50 ≤1.4 s, p95 ≤2.5 s |
+| Crawl politeness | robots.txt + crawl-delay honoured; ≤1 request / 2–5 s; depth ≤3; no login, CAPTCHA or personal data |
+| Language matrix | ASR 22 + English; TTS ~10–11; every gap has an explicit text-only fallback |
 
 ## 8. Non-goals
 
@@ -158,6 +166,9 @@ Filling forms for the user · solving captchas · handling OTP / Aadhaar / payme
 - Correct element found on the first try in at least 90% of tested steps.
 - Barge-in works in at least 8 of 10 tries on your own laptop speakers.
 - Median end-of-speech → first-audio under 1.4 s on your demo network.
+- Every demo step is verified against the live snapshot, even when a flow card suggests it.
+- No sensitive field value appears in any snapshot, RPC payload, log or transcript.
+- Recorded-set checks: WER/CER for Hindi/English/Hinglish, interruption success, and per-stage latency are measured, not guessed (see `09-reliability-and-evals.md`).
 
 ## 10. Two-minute demo script
 
@@ -171,3 +182,12 @@ Filling forms for the user · solving captchas · handling OTP / Aadhaar / payme
 | 1:45–2:00 | Impact and roadmap | Who it helps, what comes next, one line on building it by voice with Wispr Flow |
 
 Record a backup of every beat. Live government sites misbehave.
+
+## 11. Implementation pointers (added in the 28 Nov revision)
+
+- Voice pipeline, VAD, interruptions and fallbacks: `02-voice-pipeline-design.md` and `09-reliability-and-evals.md`.
+- Extension, RPC tools, highlighting and safety: `03-extension-and-page-guidance-design.md`.
+- Language/provider capability matrix and free-tier limits: `04-indic-stack-and-providers.md`.
+- Live page reading and the polite offline crawler: `08-crawling-design.md`.
+- Hour-by-hour two-day milestones: `06-build-plan.md`.
+- Research provenance: `07-sources.md`.
