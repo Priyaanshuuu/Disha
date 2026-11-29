@@ -42,6 +42,8 @@ No secret lives in the extension. The Next.js route holds the Bolna API key serv
 
 Step 7 implements the mint handler in `apps/web/app/api/bolna-session/route.ts` with schemas in `session.ts`. The panel-generated `disha-{uuid}` id is validated before any upstream call; Bolna receives `{ agent_id, user_data }` from server-only env vars, and the response is accepted only when it matches the documented Web Call `Session` shape with `expires_in <= 120` [verified 29 Nov 2026]. Errors are sanitized and carry `Cache-Control: no-store`. A production build with fake canary credentials produced a dynamic route and a clean client-bundle scan, so no key name or value reached browser assets.
 
+Step 11 adds a user-editable Next.js backend origin (default `http://localhost:3000`) to the side panel and passes `disha_session_id` plus `agent_language` into the SDK's `userData`. The session endpoint is reached through `sessionUrl`, so the browser holds only the short-lived minted session, never `BOLNA_API_KEY` or `BOLNA_AGENT_ID`. The existing `<all_urls>` host permission covers the local or deployed backend; no extension manifest secret was added [implemented 30 Nov 2026]. The root env file now has `BOLNA_AGENT_ID`, and a live retry verified that `POST /api/bolna-session` returns HTTP 200. The user confirmed a working live call in their own browser with mic permission, so the harness-only mic denial is not a product blocker.
+
 ## 3. Live page snapshot (the "element map")
 
 The content script never sends raw HTML. It sends a compact, redacted, ranked list of candidates.

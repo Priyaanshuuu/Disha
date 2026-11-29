@@ -10,9 +10,12 @@ export const PANEL_PORT_NAME = "disha-panel";
 
 export const PanelStateSchema = z.enum([
   "idle",
+  "connecting",
+  "ringing",
   "listening",
   "thinking",
   "speaking",
+  "ended",
   "error",
   "text-only",
 ]);

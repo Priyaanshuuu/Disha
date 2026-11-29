@@ -9,6 +9,22 @@ describe("panelStateReducer", () => {
     expect(panelStateReducer("speaking", { type: "voice:stop" })).toBe("idle");
   });
 
+  it("maps SDK call states to panel states", () => {
+    expect(
+      panelStateReducer("idle", { type: "call-state", state: "connecting" }),
+    ).toBe("connecting");
+    expect(
+      panelStateReducer("connecting", { type: "call-state", state: "ringing" }),
+    ).toBe("ringing");
+    expect(
+      panelStateReducer("ringing", { type: "call-state", state: "active" }),
+    ).toBe("listening");
+    expect(
+      panelStateReducer("listening", { type: "call-state", state: "idle" }),
+    ).toBe("idle");
+    expect(panelStateReducer("listening", { type: "call-end" })).toBe("ended");
+  });
+
   it("supports error, text-only and reset from any state", () => {
     expect(panelStateReducer("speaking", { type: "error" })).toBe("error");
     expect(panelStateReducer("error", { type: "text" })).toBe("text-only");
@@ -20,9 +36,12 @@ describe("panelStateCopy", () => {
   it("provides Hindi and English copy for every state", () => {
     for (const state of [
       "idle",
+      "connecting",
+      "ringing",
       "listening",
       "thinking",
       "speaking",
+      "ended",
       "error",
       "text-only",
     ] as const) {

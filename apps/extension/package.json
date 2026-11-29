@@ -10,6 +10,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@bolna/web-call": "^3.0.1",
     "@disha/shared": "*",
     "react": "19.3.0",
     "react-dom": "19.3.0",

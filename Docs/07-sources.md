@@ -12,7 +12,7 @@
 | https://www.bolna.ai/docs/developer-resources/sdks/web-call-api | Methods, events, session flow | `start()`, `stop()`, `setMuted()`, `isMuted()`, `getState()`, `getRunId()`; events `state-change`, `media-permission`, `call-start`, `call-end`, `error`, `volume-level` [verified] |
 | https://www.bolna.ai/docs/developer-resources/sdks/web-call-templates | UI templates | Example patterns for browser call UI; no transcript event documented [verified] |
 | https://www.bolna.ai/docs/sdks/web-call | Older path | Shows v3.0.0 beta / available on request; conflicts with the newer v3.0.1 npm path — **verify account access** `[unverified]` |
-| https://www.npmjs.com/package/@bolna/web-call | Package version | v3.0.1 referenced in newer docs [verified; re-check during install] |
+| https://www.npmjs.com/package/@bolna/web-call | Package version | v3.0.1 referenced in newer docs and installed in `@disha/extension` [verified 30 Nov 2026]; shipped code posts `{ user_data }` to `sessionUrl` and exposes the six documented events |
 
 Security fact: the browser never holds a `bn-` Bolna API key. Next.js `/api/bolna-session` mints a short-lived, single-use session (~120 s TTL) [verified]. `userData` is passed through session minting and substituted into the agent prompt/welcome message [verified].
 

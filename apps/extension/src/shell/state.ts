@@ -1,8 +1,16 @@
 import type { PanelState } from "./protocol";
 
+export type CallPanelState =
+  | "idle"
+  | "connecting"
+  | "ringing"
+  | "active";
+
 export type PanelAction =
   | { type: "voice:start" }
   | { type: "voice:stop" }
+  | { type: "call-state"; state: CallPanelState }
+  | { type: "call-end" }
   | { type: "think" }
   | { type: "speak" }
   | { type: "error" }
@@ -19,6 +27,14 @@ const COPY: Record<PanelState, { hi: PanelCopy; en: PanelCopy }> = {
     hi: { title: "तैयार हूँ", detail: "पेज खोलें और दिशा से पूछें।" },
     en: { title: "Ready", detail: "Open a page and ask Disha." },
   },
+  connecting: {
+    hi: { title: "कनेक्ट हो रही हूँ", detail: "कॉल शुरू हो रही है।" },
+    en: { title: "Connecting", detail: "Starting the voice call." },
+  },
+  ringing: {
+    hi: { title: "कॉल बज रही है", detail: "दिशा कॉल उठा रही है।" },
+    en: { title: "Ringing", detail: "Disha is answering the call." },
+  },
   listening: {
     hi: { title: "सुन रही हूँ", detail: "आपकी बात सुनने के लिए माइक चालू है।" },
     en: { title: "Listening", detail: "The microphone is on for your question." },
@@ -30,6 +46,10 @@ const COPY: Record<PanelState, { hi: PanelCopy; en: PanelCopy }> = {
   speaking: {
     hi: { title: "बता रही हूँ", detail: "निर्देश बोलकर दिखा रही हूँ।" },
     en: { title: "Speaking", detail: "Guiding you aloud and showing the target." },
+  },
+  ended: {
+    hi: { title: "कॉल समाप्त", detail: "दूसरी कॉल शुरू करने के लिए तैयार हूँ।" },
+    en: { title: "Call ended", detail: "Ready to start another call." },
   },
   error: {
     hi: { title: "कुछ गड़बड़ हुई", detail: "फिर से कोशिश करें या टाइप करें।" },
@@ -57,6 +77,16 @@ export function panelStateReducer(
       return "listening";
     case "voice:stop":
       return "idle";
+    case "call-state":
+      if (action.state === "connecting") {
+        return "connecting";
+      }
+      if (action.state === "ringing") {
+        return "ringing";
+      }
+      return action.state === "active" ? "listening" : "idle";
+    case "call-end":
+      return "ended";
     case "think":
       return "thinking";
     case "speak":

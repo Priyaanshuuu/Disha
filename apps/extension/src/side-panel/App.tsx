@@ -1,3 +1,4 @@
+import type { CallState } from "@bolna/web-call";
 import {
   PageSnapshotRequestSchema,
   PageSnapshotResponseSchema,
@@ -17,6 +18,22 @@ import {
   panelStateReducer,
   type PanelAction,
 } from "../shell/state";
+import {
+  PanelVoiceClient,
+  createBolnaWebCall,
+  type VoiceClientEvent,
+} from "../voice/bolna-call";
+import {
+  callEndNotice,
+  panelActionForCallEnd,
+  panelActionForCallState,
+  panelActionForVoiceError,
+  voiceNoticeForError,
+  voiceOrbScale,
+} from "../voice/voice-events";
+
+const DEFAULT_BACKEND_ORIGIN = "http://localhost:3000";
+const BACKEND_ORIGIN_KEY = "disha.web.origin";
 
 interface PageContext {
   tabId: number | null;
@@ -44,6 +61,32 @@ const STATE_BUTTONS: Array<{
   { state: "error", label: "Error", action: { type: "error" } },
   { state: "text-only", label: "Text only", action: { type: "text" } },
 ];
+
+function normalizeBackendOrigin(value: string): string {
+  const trimmed = value.trim().replace(/\/+$/, "");
+  if (!trimmed) {
+    return DEFAULT_BACKEND_ORIGIN;
+  }
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return DEFAULT_BACKEND_ORIGIN;
+    }
+    return url.origin;
+  } catch {
+    return DEFAULT_BACKEND_ORIGIN;
+  }
+}
+
+function readBackendOrigin(): string {
+  try {
+    return normalizeBackendOrigin(
+      localStorage.getItem(BACKEND_ORIGIN_KEY) ?? DEFAULT_BACKEND_ORIGIN,
+    );
+  } catch {
+    return DEFAULT_BACKEND_ORIGIN;
+  }
+}
 
 function postPanelMessage(port: ChromePort, message: PanelToWorker): boolean {
   const parsed = PanelToWorkerSchema.safeParse(message);
@@ -73,9 +116,19 @@ export function App() {
   const [snapshotInfo, setSnapshotInfo] = useState<SnapshotInfo | null>(null);
   const [notice, setNotice] = useState("");
   const [connectionAttempt, setConnectionAttempt] = useState(0);
+  const [backendOriginInput, setBackendOriginInput] = useState(readBackendOrigin);
+  const [backendOrigin, setBackendOrigin] = useState(() =>
+    normalizeBackendOrigin(backendOriginInput),
+  );
+  const [callState, setCallState] = useState<CallState>("idle");
+  const [callNotice, setCallNotice] = useState("");
+  const [orbLevel, setOrbLevel] = useState(0);
+  const [runId, setRunId] = useState<string | null>(null);
   const portRef = useRef<ChromePort | null>(null);
   const connectedRef = useRef(false);
   const reconnectAttemptsRef = useRef(0);
+  const voiceRef = useRef<PanelVoiceClient | null>(null);
+  const voiceErrorRef = useRef(false);
 
   useEffect(() => {
     let api;
@@ -181,6 +234,112 @@ export function App() {
     }
   }, [sessionId, state]);
 
+  useEffect(
+    () => () => {
+      const client = voiceRef.current;
+      if (client) {
+        void client.dispose();
+      }
+    },
+    [],
+  );
+
+  const handleVoiceEvent = (event: VoiceClientEvent): void => {
+    switch (event.type) {
+      case "state-change":
+        setCallState(event.state);
+        // A failed start emits `error`, then a `state-change` to `ended`.
+        // Keep the honest error state visible instead of overwriting it.
+        if (event.state === "ended" && voiceErrorRef.current) {
+          return;
+        }
+        dispatch(panelActionForCallState(event.state));
+        return;
+      case "media-permission":
+        setCallNotice("Microphone ready. You can speak now.");
+        return;
+      case "call-start":
+        setCallNotice("");
+        setRunId(voiceRef.current?.runId ?? null);
+        dispatch({ type: "call-state", state: "active" });
+        return;
+      case "call-end":
+        setCallState("ended");
+        setOrbLevel(0);
+        setCallNotice(callEndNotice(event.reason));
+        dispatch(panelActionForCallEnd());
+        return;
+      case "error":
+        voiceErrorRef.current = true;
+        setCallState("ended");
+        setOrbLevel(0);
+        setCallNotice(voiceNoticeForError(event));
+        dispatch(panelActionForVoiceError());
+        return;
+      case "volume-level":
+        setOrbLevel(event.level);
+        return;
+    }
+  };
+
+  const startVoice = (): void => {
+    if (!micConsent) {
+      return;
+    }
+    const existing = voiceRef.current;
+    if (existing && existing.state !== "idle" && existing.state !== "ended") {
+      return;
+    }
+
+    const origin = normalizeBackendOrigin(backendOriginInput);
+    setBackendOriginInput(origin);
+    setBackendOrigin(origin);
+    try {
+      localStorage.setItem(BACKEND_ORIGIN_KEY, origin);
+    } catch {
+      // The panel still works with an in-memory origin.
+    }
+
+    voiceErrorRef.current = false;
+    setNotice("");
+    setCallNotice("");
+    setOrbLevel(0);
+    setRunId(null);
+    setCallState("connecting");
+    dispatch({ type: "call-state", state: "connecting" });
+
+    const client = new PanelVoiceClient({
+      sessionUrl: `${origin}/api/bolna-session`,
+      sessionId,
+      language,
+      createCall: createBolnaWebCall,
+      onEvent: handleVoiceEvent,
+    });
+    voiceRef.current = client;
+
+    // This call stays in the click handler: the SDK needs the browser's
+    // user gesture to request the mic and start audio playback.
+    void client.start().catch(() => {
+      if (voiceErrorRef.current) {
+        return;
+      }
+      voiceErrorRef.current = true;
+      setCallNotice("The call could not be started. Try again or type instead.");
+      dispatch({ type: "error" });
+    });
+  };
+
+  const stopVoice = (): void => {
+    const client = voiceRef.current;
+    if (!client) {
+      return;
+    }
+    void client.stop().catch(() => {
+      setCallNotice("The call did not end cleanly. Reopen the panel to reset.");
+      dispatch({ type: "error" });
+    });
+  };
+
   const inspectPage = (): void => {
     const port = portRef.current;
     if (!connectedRef.current || !port) {
@@ -219,6 +378,8 @@ export function App() {
   };
 
   const copy = panelStateCopy(state, language);
+  const sessionUrl = `${backendOrigin}/api/bolna-session`;
+  const callInProgress = callState !== "idle" && callState !== "ended";
 
   return (
     <main className="panel" data-state={state}>
@@ -246,8 +407,18 @@ export function App() {
       </header>
 
       <section className="status" role="status" aria-live="polite" data-testid="panel-state">
-        <strong>{copy.title}</strong>
-        <span>{copy.detail}</span>
+        <div className="status-copy">
+          <strong>{copy.title}</strong>
+          <span>{copy.detail}</span>
+        </div>
+        <div className="voice-badge">
+          <div
+            className="orb"
+            data-testid="voice-orb"
+            style={{ transform: `scale(${voiceOrbScale(orbLevel)})` }}
+          />
+          <span data-testid="call-state">{callState}</span>
+        </div>
       </section>
 
       <section className="block">
@@ -279,15 +450,47 @@ export function App() {
         <div className="row">
           <button
             type="button"
-            disabled={!micConsent}
-            onClick={() => dispatch({ type: "voice:start" })}
+            disabled={!micConsent || callInProgress}
+            onClick={startVoice}
           >
             Start voice
           </button>
-          <button type="button" onClick={() => dispatch({ type: "voice:stop" })}>
+          <button
+            type="button"
+            disabled={!callInProgress}
+            onClick={stopVoice}
+          >
             Stop voice
           </button>
         </div>
+        {runId ? (
+          <p className="meta" data-testid="run-id">Run {runId}</p>
+        ) : null}
+        {callNotice ? (
+          <p className="call-notice" role="alert" data-testid="voice-notice">
+            {callNotice}
+          </p>
+        ) : null}
+      </section>
+
+      <section className="block">
+        <h2>Voice service</h2>
+        <label className="field-label" htmlFor="backend-origin">
+          Next.js backend origin
+        </label>
+        <input
+          id="backend-origin"
+          aria-label="Disha backend origin"
+          value={backendOriginInput}
+          onChange={(event) => setBackendOriginInput(event.target.value)}
+          onBlur={() => {
+            const origin = normalizeBackendOrigin(backendOriginInput);
+            setBackendOriginInput(origin);
+            setBackendOrigin(origin);
+          }}
+          placeholder="http://localhost:3000"
+        />
+        <p className="meta">Mint endpoint: {sessionUrl}</p>
       </section>
 
       <section className="block">

@@ -118,6 +118,8 @@ Rules:
 
 `@bolna/web-call` exposes only these events [verified]: `state-change`, `media-permission`, `call-start`, `call-end`, `error`, `volume-level`. **There is no documented in-call transcript event.** Transcripts are available in the post-call execution record.
 
+Step 11 wraps those six events in `apps/extension/src/voice`. One SDK instance is created per call because SIP credentials are single-use; `start()` is invoked directly in the panel's click handler, and the wrapper subscribes before starting. `state-change` drives `connecting` / `ringing` / `listening` / `idle` / `ended`, `call-start` confirms the connected run, `call-end` reports its reason, `error` keeps a sticky honest failure state, and `volume-level` drives the orb scale. The generated config remains the only source of agent behaviour; the panel never receives a Bolna key [implemented 30 Nov 2026; session mint verified with `BOLNA_AGENT_ID`, and the user confirmed a working live call in their own browser with mic permission].
+
 Options, in order of preference:
 1. Test whether Bolna support can expose a transcript/data-channel event for web calls `[unverified]`. If available, use it.
 2. Run a separate browser STT path for user captions only; disclose if Hindi quality is poor.
