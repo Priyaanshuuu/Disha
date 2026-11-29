@@ -31,37 +31,28 @@ Content script: redacted live snapshot + highlight overlay
 
 Agent behaviour is configured in Bolna, but we generate and validate that config from TypeScript in `packages/agent-config/src/schema.ts`. It is git-versioned and tested. We do **not** rely on hand-only dashboard edits.
 
-```ts
-// packages/agent-config/src/schema.ts — shape, verify exact API fields before sending
-const AgentConfigSchema = z.object({
-  agent_name: z.literal('disha-v1'),
-  transcriber: z.object({
-    provider: z.enum(['soniox', 'sarvam', 'deepgram', 'gemini']),
-    model: z.string(),
-    language: z.string(),        // plain code: hi, en, bn — not hi-IN
-    stream: z.literal(true),
-    endpointing: z.number().int().min(100).max(1000), // ms, Bolna default 250
-  }),
-  synthesizer: z.object({
-    provider: z.literal('sarvam'),
-    provider_config: z.object({
-      model: z.enum(['bulbul:v4-flash', 'bulbul:v3']),
-      voice_id: z.string(),
-      language: z.string(),
-      speed: z.number().min(0.5).max(2.0),
-    }),
-    stream: z.literal(true),
-  }),
-  llm: z.object({ provider: z.string(), model: z.string() }), // fast/front LLM
-  tools: z.array(z.object({ name: z.string(), url: z.string(), pre_call_message: z.string() })),
-  prompts: z.object({ 'hi-IN': z.string(), 'en-IN': z.string() }),
-});
+The source of truth is `packages/shared/src/schemas/bolna-config.ts`, which now mirrors the documented `POST /v2/agent` request shape [verified 29 Nov 2026]:
+
+```text
+agent_config.agent_name
+agent_config.agent_welcome_message
+agent_config.tasks[].task_type = "conversation"
+agent_config.tasks[].toolchain.pipelines = [["transcriber","llm","synthesizer"]]
+agent_config.tasks[].tools_config.transcriber
+agent_config.tasks[].tools_config.llm_agent.llm_config
+agent_config.tasks[].tools_config.synthesizer.provider_config
+agent_config.tasks[].tools_config.input / output
+agent_config.tasks[].tools_config.api_tools
+agent_prompts.task_1.system_prompt
 ```
 
+Bolna custom functions follow the OpenAI-style schema plus `key: "custom_task"` and `value: { method, url, param, headers? }`. `pre_call_message` is the spoken acknowledgement while our Next.js route runs [verified].
+
 Bolna-side engine settings we tune [verified]:
-- `endpointing` in milliseconds; default 250 ms. Use 400–500 ms for hesitant/elderly speakers, 100–150 ms for fast scripts.
-- VAD/endpointing settings apply regardless of transcriber.
-- Custom functions have `pre_call_message`, spoken while the API runs — our immediate acknowledgement channel.
+- `endpointing` in milliseconds; docs default is 500 ms. Use 400–500 ms for hesitant/elderly speakers, 100–150 ms for fast scripts.
+- `vad_threshold` and `vad_prefix_padding_ms` apply regardless of transcriber.
+- Web calls use `freeswitch` input/output with `linear16`; the exact account SDK version remains Step 3 verification.
+- Voice IDs are catalog-specific; resolve `voice` and `voice_id` from Bolna's voice API before sending.
 
 ## 3. Provider choice
 

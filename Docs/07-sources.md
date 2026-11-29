@@ -27,11 +27,14 @@ Security fact: the browser never holds a `bn-` Bolna API key. Next.js `/api/boln
 | https://www.bolna.ai/docs/tool-calling/custom-function-calls | Runtime behaviour | Bolna calls an HTTP endpoint during the call; usable as our page-tool bridge [verified] |
 | https://www.bolna.ai/docs/platform-concepts.md | Pipeline and engine | STT → LLM → TTS under 600 ms claim; Engine tab controls latency, interruption and hangup; execution record has transcript/recording [verified as platform claim] |
 | https://www.bolna.ai/docs/sarvam-transcriber | Sarvam STT in Bolna | `endpointing`, `vad_threshold`, `vad_prefix_padding_ms`; default endpointing 250 ms; no `mode` field, so `transcribe` mode can return English in native script [verified] |
-| https://www.bolna.ai/docs/sarvam-transcriber | Sarvam language limits | 12 Indian languages through Bolna; other supported Sarvam languages fail agent creation with `400 Provided language: ... is not available for the model: ...` [verified] |
-| https://www.bolna.ai/docs/sarvam-voice | Sarvam TTS in Bolna | Bulbul v4 Flash and v3; Malayalam/Odia use `bulbul:v3` [verified] |
-| https://www.bolna.ai/docs/soniox | Code-switching STT | 60+ languages, native code-switching, per-token language ID, semantic endpoint detection, web calls at 16 kHz [verified] |
+| https://www.bolna.ai/docs/sarvam-transcriber | Sarvam language limits | 12 codes through Bolna — `en`, `hi`, `bn`, `ta`, `te`, `gu`, `kn`, `ml`, `mr`, `pa`, `od`, `as`; others fail with `400 Provided language: ... is not available for the model: ...` [verified] |
+| https://www.bolna.ai/docs/sarvam-voice | Sarvam TTS in Bolna | Bulbul v4 Flash covers 9 codes; Bulbul v3 covers 11; Malayalam/Odia require `bulbul:v3`; both `voice` and `voice_id` are required [verified] |
+| https://www.bolna.ai/docs/soniox | Code-switching STT | `stt-rt-v6` newest model, multilingual auto-detect, per-token language ID, semantic endpoint detection, web calls at 16 kHz [verified] |
+| https://www.bolna.ai/docs/api-reference/agent/v2/create | Create Agent API | `POST /v2/agent` body shape, plain language codes, `tools_config`, `tasks`, `agent_prompts`, and provider/model validation [verified] |
+| https://www.bolna.ai/docs/tool-calling/custom-function-schema | Custom function schema | `name`, `description`, `parameters`, `key: "custom_task"`, `value.{method,url,param,headers?}`, optional `pre_call_message` [verified] |
+| https://www.bolna.ai/docs/api-reference/voice/get_all | Voice catalog | Resolve current `voice` / `voice_id` pairs before creating the agent [verified as API path; call deferred to Step 3] |
 
-`pre_call_message` on a custom function is the immediate acknowledgement channel used by the two-tier LLM design [verified from custom-function docs; verify exact field in account during Step 3].
+`pre_call_message` on a custom function is the immediate acknowledgement channel used by the two-tier LLM design [verified from docs]. The account dry-run and live voice catalog lookup remain Step 3 work.
 
 ## 3. Sarvam direct API (capability context, not our runtime path)
 

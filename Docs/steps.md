@@ -84,7 +84,7 @@ Evidence must be concrete: command name, pass/fail, and the exact manual observa
 #### Step 3 — Typed Bolna config generator
 - [ ] Generate/validate Bolna agent JSON from TS (front LLM, transcriber, synthesizer, engine, custom functions).
 - [ ] Never store a Bolna API key in the extension or repo.
-- [ ] Record exact Bolna create/update API fields after checking docs/account `[unverified until checked]`.
+- [ ] Apply the exact Bolna create/update API fields already checked in docs; the account dry-run remains `[verified docs; account unverified]`.
 - **Validate**: generated config passes zod; a dry-run against Bolna API fails only on auth if key absent; no secret scanned in extension files.
 
 ### Phase B — Page layer

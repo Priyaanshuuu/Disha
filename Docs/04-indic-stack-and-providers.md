@@ -36,16 +36,20 @@ type LanguageCapability = {
   ttsSpeaker?: string;
   endpointingProfile?: 'fast' | 'standard' | 'patient';
   verifiedByNativeSpeaker: boolean;
+  codeMixingVerifiedByNativeSpeaker?: boolean;
   captionsOnly: boolean;        // true when no trustworthy voice exists
 };
 ```
 
 Rules:
 
-- Bolna provider configs use plain language codes such as `hi` / `en`, not automatically the BCP-47 strings from direct Sarvam docs `[verified for Bolna config convention; verify each provider]`.
-- Direct Sarvam docs use codes like `hi-IN`, `en-IN` and `od-IN` (Odia is `od-IN`, not `or-IN`). Do not assume the same code works inside Bolna.
-- The exact list of the 12 Sarvam languages available through Bolna is **not yet recorded here** `[unverified]`; Step 14 must record it from the account/docs.
-- Deep test: Hindi, English and Hinglish. Smoke test two or three more with a native speaker. Everything else starts as text-only until verified.
+- Bolna provider configs use plain ISO 639-1 codes such as `hi` / `en`, not the BCP-47 strings from direct Sarvam docs; `hi-IN` is rejected by `POST /v2/agent` `[verified]`.
+- Direct Sarvam docs use codes like `hi-IN`, `en-IN` and `od-IN` (Odia is `od-IN`, not `or-IN`). Bolna resolves these from the plain code.
+- Verified 12 Sarvam-on-Bolna STT codes: `en`, `hi`, `bn`, `ta`, `te`, `gu`, `kn`, `ml`, `mr`, `pa`, `od`, `as` `[verified from Bolna docs, 29 Nov 2026]`.
+- The other Saaras languages (`ur`, `ne`, `kok`, `ks`, `sd`, `sa`, `sat`, `mni`, `brx`, `mai`, `doi`) fail agent creation on `saaras:v4` and `saaras:v3` `[verified from Bolna docs]`.
+- Verified Bulbul TTS coverage: v4 Flash for `en`, `hi`, `bn`, `ta`, `te`, `gu`, `kn`, `mr`, `pa`; Bulbul v3 for all 11 Bulbul languages, including `ml` and `od` `[verified]`.
+- Deep test: Hindi, English and Hinglish. A native-speaker verdict means a listening check on real generated audio, not reading a provider website. The user listened to a Sarvam call agent and reported the voice as pretty good; this is recorded in `USER_LISTENING_VERDICT` as `acceptable for demo` on 29 Nov 2026. `verifiedByNativeSpeaker` is true for `hi` and `en`; `codeMixingVerifiedByNativeSpeaker` is true for `hi`. This is provider-level user evidence, not a final Bolna agent/voice ID test or an independent panel result.
+- Smoke test two or three more languages with native speakers after final Bolna audio exists. All other languages stay pending and text-only until verified.
 
 ## 3. Code mixing
 
@@ -54,7 +58,7 @@ Indic users say things like "मुझे 'Link Aadhaar Status' पर क्ल
 1. **Transcript fidelity.** Soniox keeps code-switching and identifies language per token. Bolna's Sarvam transcriber has **no `mode` field** and transcribes in `transcribe` mode, so English words may come back in native script [verified]. This is why Soniox is primary for Hinglish and Sarvam is used where its Indic coverage/keyterms matter.
 2. **Reply fidelity.** Hindi in Devanagari, exact on-screen labels in quotes. The front LLM prompt must forbid translating or romanising button labels.
 
-Saaras v4 keyterms are useful for scheme names, department names and brand names. If keyterms are not available in the chosen Bolna transcriber configuration, put flow-card vocabulary into the prompt and match labels literally in the snapshot `[unverified until checked in account]`.
+Saaras v4 keyterms are useful for scheme names, department names and brand names. Bolna exposes them as `transcriber.keywords` (max 50 terms, 64 chars each) and `transcriber.context`; `keywords` is read only by `saaras:v4` `[verified]`. Bolna still uses Sarvam's `transcribe` mode, so English words can return in native script; exact label matching stays necessary.
 
 ## 4. Cost and quota reality
 

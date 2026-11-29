@@ -1,8 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { SHARED_PACKAGE_NAME } from "./index";
+import {
+  BridgeRequestSchema,
+  SHARED_PACKAGE_NAME,
+  SnapshotSchema,
+  getLanguageCapability,
+  hinglishTranscriptFixture,
+  redactedSnapshotFixture,
+} from "./index";
 
-describe("workspace skeleton", () => {
-  it("loads the shared package", () => {
+describe("shared public API", () => {
+  it("exports the workspace smoke constant", () => {
     expect(SHARED_PACKAGE_NAME).toBe("@disha/shared");
+  });
+
+  it("exports schemas, fixtures and the language matrix together", () => {
+    expect(SnapshotSchema.parse(redactedSnapshotFixture)).toEqual(
+      redactedSnapshotFixture,
+    );
+    expect(hinglishTranscriptFixture.expectedLabel).toBe("Check Status");
+    expect(getLanguageCapability("hi").sttProvider).toBe("soniox");
+    expect(BridgeRequestSchema.safeParse({ method: "unknown" }).success).toBe(
+      false,
+    );
   });
 });
