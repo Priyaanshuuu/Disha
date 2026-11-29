@@ -76,15 +76,15 @@ Evidence must be concrete: command name, pass/fail, and the exact manual observa
 - **Approval gate**: you approve before any feature code.
 
 #### Step 2 — Shared contracts and language matrix
-- [ ] zod schemas: `Snapshot`, `ElementCandidate`, `PlanResult`, bridge messages, Bolna config shape.
-- [ ] `language.ts`: provider capability table (Soniox, Sarvam, Bulbul, other Bolna providers).
-- [ ] Golden fixtures for one redacted snapshot and one Hinglish transcript.
+- [x] zod schemas: `Snapshot`, `ElementCandidate`, `PlanResult`, bridge messages, Bolna config shape.
+- [x] `language.ts`: provider capability table (Soniox, Sarvam, Bulbul, other Bolna providers).
+- [x] Golden fixtures for one redacted snapshot and one Hinglish transcript.
 - **Validate**: schema unit tests + fixture round-trip.
 
 #### Step 3 — Typed Bolna config generator
-- [ ] Generate/validate Bolna agent JSON from TS (front LLM, transcriber, synthesizer, engine, custom functions).
-- [ ] Never store a Bolna API key in the extension or repo.
-- [ ] Apply the exact Bolna create/update API fields already checked in docs; the account dry-run remains `[verified docs; account unverified]`.
+- [x] Generate/validate Bolna agent JSON from TS (front LLM, transcriber, synthesizer, engine, custom functions).
+- [x] Never store a Bolna API key in the extension or repo.
+- [x] Apply the exact Bolna create/update API fields already checked in docs; unauthenticated POST, live voice catalog, and authenticated create/delete all verified `[verified live]`.
 - **Validate**: generated config passes zod; a dry-run against Bolna API fails only on auth if key absent; no secret scanned in extension files.
 
 ### Phase B — Page layer

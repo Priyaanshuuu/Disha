@@ -29,7 +29,7 @@ Content script: redacted live snapshot + highlight overlay
 
 ## 2. Typed config, not Python
 
-Agent behaviour is configured in Bolna, but we generate and validate that config from TypeScript in `packages/agent-config/src/schema.ts`. It is git-versioned and tested. We do **not** rely on hand-only dashboard edits.
+Agent behaviour is configured in Bolna, but we generate and validate that config from TypeScript in `packages/agent-config/src/generate-agent-config.ts`. It is git-versioned and tested. We do **not** rely on hand-only dashboard edits. The unauthenticated live check is `npm run dry-run:bolna`; it must reach `POST /v2/agent` and fail only as `401 access token not provided`. With a server-side `BOLNA_API_KEY` in the gitignored `.env.local`, `npm run voice-catalog:bolna` prints current Sarvam `name` / `voice_id` pairs without logging the key. `npm run create-check:bolna` creates one temporary real agent, verifies `201`, verifies `agent_id` and `state`, accepts `version_id` when the account returns it, then deletes the agent.
 
 The source of truth is `packages/shared/src/schemas/bolna-config.ts`, which now mirrors the documented `POST /v2/agent` request shape [verified 29 Nov 2026]:
 
@@ -46,13 +46,13 @@ agent_config.tasks[].tools_config.api_tools
 agent_prompts.task_1.system_prompt
 ```
 
-Bolna custom functions follow the OpenAI-style schema plus `key: "custom_task"` and `value: { method, url, param, headers? }`. `pre_call_message` is the spoken acknowledgement while our Next.js route runs [verified].
+Bolna custom functions follow the OpenAI-style schema plus `key: "custom_task"` and `value: { method, url, param, headers? }`. `pre_call_message` is the spoken acknowledgement while our Next.js route runs [verified]. In `api_tools`, `tools` is an **array** of those full function objects and `tools_params` is a name-keyed map containing only each function's `value` execution config [verified from live HTTP 400 + OpenAPI `type: array`]. The docs prose saying "JSON string" is stale.
 
 Bolna-side engine settings we tune [verified]:
 - `endpointing` in milliseconds; docs default is 500 ms. Use 400–500 ms for hesitant/elderly speakers, 100–150 ms for fast scripts.
 - `vad_threshold` and `vad_prefix_padding_ms` apply regardless of transcriber.
 - Web calls use `freeswitch` input/output with `linear16`; the exact account SDK version remains Step 3 verification.
-- Voice IDs are catalog-specific; resolve `voice` and `voice_id` from Bolna's voice API before sending.
+- Voice IDs are catalog-specific. The verified Step 3 demo pair is `Simran (Customer) [code-mixed]` / `simran_enhi_customer` on Sarvam `bulbul:v4-flash` [verified from live catalog, 29 Nov 2026].
 
 ## 3. Provider choice
 

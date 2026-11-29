@@ -76,8 +76,8 @@ const validConfig = {
           input: { provider: "freeswitch", format: "linear16" },
           output: { provider: "freeswitch", format: "linear16" },
           api_tools: {
-            tools: JSON.stringify([pagePlanFunction]),
-            tools_params: { page_plan: pagePlanFunction },
+            tools: [pagePlanFunction],
+            tools_params: { page_plan: pagePlanFunction.value },
           },
         },
         task_config: {
@@ -101,8 +101,54 @@ if (!firstTask) {
 }
 
 describe("BolnaAgentConfigSchema", () => {
-  it("accepts the documented POST /v2/agent shape", () => {
+  it("accepts the live POST /v2/agent shape", () => {
     expect(BolnaAgentConfigSchema.parse(validConfig)).toEqual(validConfig);
+  });
+
+  it("rejects a JSON-string tools field, which the live API indexes as objects", () => {
+    const result = BolnaAgentConfigSchema.safeParse({
+      ...validConfig,
+      agent_config: {
+        ...validConfig.agent_config,
+        tasks: [
+          {
+            ...firstTask,
+            tools_config: {
+              ...firstTask.tools_config,
+              api_tools: {
+                tools: JSON.stringify([pagePlanFunction]),
+                tools_params: { page_plan: pagePlanFunction.value },
+              },
+            },
+          },
+        ],
+      },
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a JSON-string tools_params value instead of the execution config", () => {
+    const result = BolnaAgentConfigSchema.safeParse({
+      ...validConfig,
+      agent_config: {
+        ...validConfig.agent_config,
+        tasks: [
+          {
+            ...firstTask,
+            tools_config: {
+              ...firstTask.tools_config,
+              api_tools: {
+                tools: [pagePlanFunction],
+                tools_params: { page_plan: pagePlanFunction },
+              },
+            },
+          },
+        ],
+      },
+    });
+
+    expect(result.success).toBe(false);
   });
 
   it("rejects BCP-47 language codes in the transcriber", () => {
@@ -157,6 +203,8 @@ describe("BolnaAgentConfigSchema", () => {
   });
 
   it("requires the custom_task key on page tools", () => {
+    const invalidFunction = { ...pagePlanFunction, key: "wrong_key" };
+
     const result = BolnaAgentConfigSchema.safeParse({
       ...validConfig,
       agent_config: {
@@ -167,10 +215,8 @@ describe("BolnaAgentConfigSchema", () => {
             tools_config: {
               ...firstTask.tools_config,
               api_tools: {
-                tools: JSON.stringify([pagePlanFunction]),
-                tools_params: {
-                  page_plan: { ...pagePlanFunction, key: "wrong_key" },
-                },
+                tools: [invalidFunction],
+                tools_params: { page_plan: invalidFunction.value },
               },
             },
           },

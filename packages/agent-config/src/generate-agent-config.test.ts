@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import { buildDishaAgentConfig } from "./generate-agent-config";
+import { DEMO_VOICE } from "./voice-catalog";
+
+const baseInput = {
+  language: "hi" as const,
+  voice: {
+    name: DEMO_VOICE.name,
+    voiceId: DEMO_VOICE.voiceId,
+  },
+  apiOrigin: "https://api.disha.test",
+};
+
+describe("buildDishaAgentConfig", () => {
+  it("builds a schema-valid POST /v2/agent body for Hindi", () => {
+    const config = buildDishaAgentConfig(baseInput);
+    const task = config.agent_config.tasks[0]!;
+    const toolsConfig = task.tools_config;
+    const tools = toolsConfig.api_tools.tools;
+
+    expect(config.agent_config.agent_name).toBe("disha-v1");
+    expect(task.task_type).toBe("conversation");
+    expect(task.toolchain.pipelines).toEqual([
+      ["transcriber", "llm", "synthesizer"],
+    ]);
+    expect(toolsConfig.transcriber.provider).toBe("soniox");
+    expect(toolsConfig.transcriber.model).toBe("stt-rt-v6");
+    expect(toolsConfig.transcriber.language).toBe("hi");
+    expect(toolsConfig.transcriber.endpointing).toBe(450);
+    expect(toolsConfig.llm_agent.llm_config.temperature).toBe(1);
+    expect(toolsConfig.synthesizer.provider_config.model).toBe(
+      "bulbul:v4-flash",
+    );
+    expect(toolsConfig.synthesizer.provider_config.voice).toBe(
+      "Simran (Customer) [code-mixed]",
+    );
+    expect(toolsConfig.synthesizer.provider_config.voice_id).toBe(
+      "simran_enhi_customer",
+    );
+    expect(toolsConfig.input).toEqual({
+      provider: "freeswitch",
+      format: "linear16",
+    });
+    expect(toolsConfig.output).toEqual(toolsConfig.input);
+    expect(tools.map((tool) => tool.name)).toEqual([
+      "page_read",
+      "page_highlight",
+      "page_activate",
+    ]);
+    expect(tools.every((tool) => tool.key === "custom_task")).toBe(true);
+    expect(tools[0]?.value.url).toBe("https://api.disha.test/api/page/read");
+    expect(toolsConfig.api_tools.tools_params.page_read).toEqual(
+      tools[0]?.value,
+    );
+    expect(config.agent_prompts.task_1.system_prompt).toContain(
+      "Quote on-screen labels exactly",
+    );
+  });
+
+  it("uses the supplied English voice and endpointing override", () => {
+    const config = buildDishaAgentConfig({
+      ...baseInput,
+      language: "en",
+      endpointingMs: 250,
+    });
+    const toolsConfig = config.agent_config.tasks[0]!.tools_config;
+
+    expect(toolsConfig.transcriber.language).toBe("en");
+    expect(toolsConfig.transcriber.endpointing).toBe(250);
+    expect(toolsConfig.synthesizer.provider_config.language).toBe("en");
+    expect(config.agent_config.agent_welcome_message).toContain("Hello");
+  });
+
+  it("accepts a local development API origin", () => {
+    const config = buildDishaAgentConfig({
+      ...baseInput,
+      apiOrigin: "http://localhost:3000/",
+    });
+    const tools = config.agent_config.tasks[0]!.tools_config.api_tools.tools;
+
+    expect(tools[0]?.value.url).toBe("http://localhost:3000/api/page/read");
+  });
+
+  it("rejects an insecure non-local tool origin", () => {
+    expect(() =>
+      buildDishaAgentConfig({
+        ...baseInput,
+        apiOrigin: "http://api.disha.test",
+      }),
+    ).toThrow();
+  });
+
+  it("rejects a language outside the Step 3 voice matrix", () => {
+    expect(() =>
+      buildDishaAgentConfig({
+        ...baseInput,
+        language: "bn" as "hi",
+      }),
+    ).toThrow();
+  });
+
+  it("does not embed credentials in the generated config", () => {
+    const serialized = JSON.stringify(buildDishaAgentConfig(baseInput));
+
+    expect(serialized).not.toMatch(/bn-[A-Za-z0-9_-]{10,}/);
+    expect(serialized).not.toContain("Authorization");
+    expect(serialized).not.toContain("api_token");
+  });
+});

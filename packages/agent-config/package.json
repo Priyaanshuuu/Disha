@@ -6,6 +6,12 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "dry-run": "vitest run --config vitest.live.config.ts",
+    "voice-catalog": "node --env-file-if-exists=../../.env.local --env-file-if-exists=.env.local --experimental-strip-types scripts/voice-catalog.live.ts",
+    "create-check": "node --env-file-if-exists=../../.env.local --env-file-if-exists=.env.local ../../node_modules/vitest/vitest.mjs run --config vitest.auth.config.ts"
+  },
+  "dependencies": {
+    "@disha/shared": "*"
   }
 }

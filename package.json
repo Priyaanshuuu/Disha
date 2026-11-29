@@ -11,7 +11,10 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
-    "test": "turbo run test"
+    "test": "turbo run test",
+    "dry-run:bolna": "npm run dry-run --workspace @disha/agent-config",
+    "voice-catalog:bolna": "npm run voice-catalog --workspace @disha/agent-config",
+    "create-check:bolna": "npm run create-check --workspace @disha/agent-config"
   },
   "engines": {
     "node": ">=22"

@@ -32,9 +32,10 @@ Security fact: the browser never holds a `bn-` Bolna API key. Next.js `/api/boln
 | https://www.bolna.ai/docs/soniox | Code-switching STT | `stt-rt-v6` newest model, multilingual auto-detect, per-token language ID, semantic endpoint detection, web calls at 16 kHz [verified] |
 | https://www.bolna.ai/docs/api-reference/agent/v2/create | Create Agent API | `POST /v2/agent` body shape, plain language codes, `tools_config`, `tasks`, `agent_prompts`, and provider/model validation [verified] |
 | https://www.bolna.ai/docs/tool-calling/custom-function-schema | Custom function schema | `name`, `description`, `parameters`, `key: "custom_task"`, `value.{method,url,param,headers?}`, optional `pre_call_message` [verified] |
-| https://www.bolna.ai/docs/api-reference/voice/get_all | Voice catalog | Resolve current `voice` / `voice_id` pairs before creating the agent [verified as API path; call deferred to Step 3] |
+| https://www.bolna.ai/docs/api-reference/agent/v2/create | Create Agent OpenAPI | `api_tools.tools` is an array of function objects; `tools_params` is keyed by tool name and holds execution configs only. A JSON-string `tools` produced live `400 {"message":"string indices must be integers"}` [verified] |
+| https://www.bolna.ai/docs/api-reference/voice/get_all | Voice catalog | Live lookup completed on 29 Nov 2026; demo pair recorded as `Simran (Customer) [code-mixed]` / `simran_enhi_customer` for Sarvam `bulbul:v4-flash` [verified] |
 
-`pre_call_message` on a custom function is the immediate acknowledgement channel used by the two-tier LLM design [verified from docs]. The account dry-run and live voice catalog lookup remain Step 3 work.
+`pre_call_message` on a custom function is the immediate acknowledgement channel used by the two-tier LLM design [verified from docs]. The unauthenticated create-agent dry-run, live voice catalog lookup, and authenticated create/delete check are complete [verified 29 Nov 2026].
 
 ## 3. Sarvam direct API (capability context, not our runtime path)
 

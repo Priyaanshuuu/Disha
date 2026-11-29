@@ -9,6 +9,18 @@ const FunctionParameterSchema = z
   })
   .strict();
 
+const CustomFunctionValueSchema = z
+  .object({
+    method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
+    url: z.string().min(1),
+    param: z.record(z.string(), z.string()),
+    api_token: z.string().optional(),
+    headers: z.record(z.string(), z.string()).optional(),
+    pre_call_webhook_param: z.record(z.string(), z.unknown()).optional(),
+    pre_call_webhook_url: z.string().min(1).optional(),
+  })
+  .strict();
+
 const CustomFunctionSchema = z
   .object({
     name: z.string().regex(/^[a-z][a-z0-9_]*$/),
@@ -22,24 +34,20 @@ const CustomFunctionSchema = z
       })
       .strict(),
     key: z.literal("custom_task"),
-    value: z
-      .object({
-        method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
-        url: z.string().min(1),
-        param: z.record(z.string(), z.string()),
-        api_token: z.string().optional(),
-        headers: z.record(z.string(), z.string()).optional(),
-        pre_call_webhook_param: z.record(z.string(), z.unknown()).optional(),
-        pre_call_webhook_url: z.string().min(1).optional(),
-      })
-      .strict(),
+    value: CustomFunctionValueSchema,
   })
   .strict();
 
+/**
+ * Bolna's OpenAPI schema declares `tools` as an array. The prose note saying
+ * "JSON string" is stale: an authenticated POST /v2/agent with a string
+ * returned HTTP 400 `string indices must be integers`. `tools_params` is a
+ * name-keyed map of execution configs, not a second copy of the definitions.
+ */
 const ApiToolsSchema = z
   .object({
-    tools: z.string().min(1),
-    tools_params: z.record(z.string(), CustomFunctionSchema),
+    tools: z.array(CustomFunctionSchema).min(1),
+    tools_params: z.record(z.string(), CustomFunctionValueSchema),
   })
   .strict();
 
@@ -169,3 +177,4 @@ export const BolnaAgentConfigSchema = z
 
 export type BolnaAgentConfig = z.infer<typeof BolnaAgentConfigSchema>;
 export type CustomFunction = z.infer<typeof CustomFunctionSchema>;
+export type CustomFunctionValue = z.infer<typeof CustomFunctionValueSchema>;
