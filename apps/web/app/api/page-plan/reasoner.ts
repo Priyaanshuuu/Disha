@@ -1,0 +1,165 @@
+import { z } from "zod";
+import { PlanResultSchema, type PlanResult } from "@disha/shared";
+import {
+  REASONER_TIMEOUT_MS,
+  type PagePlanApiRequest,
+  type ReasonerConfig,
+} from "./contract";
+
+type ReasonerErrorCode =
+  | "upstream"
+  | "invalid-response"
+  | "invalid-plan"
+  | "stale-turn";
+
+export class ReasonerError extends Error {
+  constructor(readonly code: ReasonerErrorCode) {
+    super(`reasoner ${code}`);
+    this.name = "ReasonerError";
+  }
+}
+
+const ReasonerResponseSchema = z
+  .object({
+    choices: z
+      .array(
+        z
+          .object({
+            message: z.object({ content: z.unknown() }).passthrough(),
+          })
+          .passthrough(),
+      )
+      .min(1),
+  })
+  .passthrough();
+
+const SYSTEM_PROMPT = [
+  "You are Disha's background page planner for Indian government websites.",
+  "Return ONLY one JSON object. No markdown, no prose, no audio, no tool calls.",
+  "Keys: turnId (copy exactly), confidence (0..1), evidence, sayHi, sayEn.",
+  "Use targetId only when the target is confirmed in liveSnapshot.candidates; otherwise use notFound:true and omit targetId.",
+  "The approved flow card is a hint only. The live redacted snapshot is the source of truth.",
+  "evidence must be a short label/role/near-text from the snapshot, not advice.",
+  "sayHi must be short Hindi or Hinglish; sayEn must be short English. Preserve exact on-screen labels.",
+  "If two controls look equally likely, set confidence below 0.7 and prefer notFound with one clarifying question.",
+].join("\n");
+
+function buildUserMessage(input: PagePlanApiRequest): string {
+  const { snapshot } = input;
+  return JSON.stringify({
+    turnId: input.turnId,
+    language: input.language,
+    intent:
+      input.hint ??
+      input.flowCard?.goal ??
+      "Find the control the caller asked for",
+    liveSnapshot: {
+      url: snapshot.url,
+      title: snapshot.title,
+      signature: snapshot.signature,
+      truncated: snapshot.truncated,
+      candidates: snapshot.candidates.map((candidate) => ({
+        id: candidate.id,
+        role: candidate.role,
+        name: candidate.name,
+        visible: candidate.visible,
+        interactive: candidate.interactive,
+        sensitive: candidate.sensitive,
+        frame: candidate.frame,
+      })),
+      text: snapshot.text,
+    },
+    approvedFlowCard: input.flowCard ?? null,
+  });
+}
+
+function extractMessageContent(value: unknown): string | null {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    const chunks: string[] = [];
+    for (const part of value) {
+      if (typeof part === "object" && part !== null && "text" in part) {
+        const text = (part as { text?: unknown }).text;
+        if (typeof text === "string") {
+          chunks.push(text);
+        }
+      }
+    }
+    return chunks.length > 0 ? chunks.join("") : null;
+  }
+  return null;
+}
+
+function parseModelJson(content: string): unknown {
+  let text = content.trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text);
+  if (fenced?.[1]) {
+    text = fenced[1].trim();
+  }
+  return JSON.parse(text) as unknown;
+}
+
+export async function requestReasonerPlan(
+  input: PagePlanApiRequest,
+  config: ReasonerConfig,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<PlanResult> {
+  let upstream: Response;
+  try {
+    upstream = await fetchImpl(config.endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: config.model,
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: buildUserMessage(input) },
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0,
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(REASONER_TIMEOUT_MS),
+    });
+  } catch {
+    throw new ReasonerError("upstream");
+  }
+
+  if (!upstream.ok) {
+    throw new ReasonerError("upstream");
+  }
+
+  const rawBody: unknown = await upstream.json().catch(() => null);
+  const parsedBody = ReasonerResponseSchema.safeParse(rawBody);
+  if (!parsedBody.success) {
+    throw new ReasonerError("invalid-response");
+  }
+
+  const content = extractMessageContent(
+    parsedBody.data.choices[0].message.content,
+  );
+  if (!content) {
+    throw new ReasonerError("invalid-response");
+  }
+
+  let rawPlan: unknown;
+  try {
+    rawPlan = parseModelJson(content);
+  } catch {
+    throw new ReasonerError("invalid-response");
+  }
+
+  const plan = PlanResultSchema.safeParse(rawPlan);
+  if (!plan.success) {
+    throw new ReasonerError("invalid-plan");
+  }
+  if (plan.data.turnId !== input.turnId) {
+    throw new ReasonerError("stale-turn");
+  }
+  return plan.data;
+}

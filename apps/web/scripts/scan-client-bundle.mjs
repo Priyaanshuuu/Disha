@@ -8,9 +8,16 @@ const scanExtensions = new Set([".js", ".mjs", ".css", ".html", ".map", ".json"]
 const needles = [
   { label: "BOLNA_API_KEY", value: "BOLNA_API_KEY" },
   { label: "BOLNA_AGENT_ID", value: "BOLNA_AGENT_ID" },
+  { label: "PAGE_PLAN_API_KEY", value: "PAGE_PLAN_API_KEY" },
+  { label: "PAGE_PLAN_ENDPOINT", value: "PAGE_PLAN_ENDPOINT" },
+  { label: "PAGE_PLAN_MODEL", value: "PAGE_PLAN_MODEL" },
 ];
 
-for (const name of ["BOLNA_API_KEY", "BOLNA_AGENT_ID"]) {
+for (const name of [
+  "BOLNA_API_KEY",
+  "BOLNA_AGENT_ID",
+  "PAGE_PLAN_API_KEY",
+]) {
   const value = process.env[name];
   if (value && value.length >= 8) {
     needles.push({ label: `env:${name}`, value });
@@ -49,7 +56,7 @@ for (const file of files) {
 }
 
 if (matches.length > 0) {
-  console.error("Client bundle contains a forbidden credential pattern:");
+  console.error("Client bundle contains a forbidden server-only identifier:");
   for (const match of matches) {
     console.error(`  ${match.file}: ${match.label}`);
   }

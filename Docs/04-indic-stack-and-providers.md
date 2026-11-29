@@ -22,6 +22,8 @@
 | Front LLM | Fast tool-calling model in Bolna config | Speaks short, verified instructions | Must preserve exact button labels |
 | Strong reasoner | Our Next.js TypeScript route | Returns zod JSON, never audio | Not part of Bolna runtime |
 
+Step 9 configures the strong reasoner with server-only `PAGE_PLAN_API_KEY` and `PAGE_PLAN_MODEL`, plus optional `PAGE_PLAN_ENDPOINT` (default `https://api.openai.com/v1/chat/completions`). It is an OpenAI-compatible JSON endpoint chosen at deploy time; no credential or provider detail is shipped to the extension or client bundle [verified 29 Nov 2026].
+
 ## 2. Capability matrix
 
 One matrix lives in `packages/shared/language.ts` and is shared by the extension chip, typed config generator and Next.js API.
