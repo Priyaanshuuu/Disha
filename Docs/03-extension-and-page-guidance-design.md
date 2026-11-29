@@ -80,6 +80,8 @@ Classify as sensitive by input `type` (`password`, `hidden`), `autocomplete` (`o
 - **never** emit `value`, `placeholder` content that could contain data, or typed text;
 - the agent's reply says "यह आप खुद भरिए — मुझे यह दिखाई नहीं देता" and never asks for the value.
 
+Step 4 implements this as DOM-free modules in `apps/extension/src/page`: `dom.ts` walks the live DOM, open shadow roots and same-origin frames; `redaction.ts` classifies fields and scrubs text; `build-snapshot.ts` ranks, caps and hashes the snapshot; `change-detection.ts` debounces meaningful mutations and history changes. The browser fixture is `apps/extension/tests/page-snapshot.fixture.html` with entry `page-snapshot-entry.ts`; bundle it with esbuild and serve it locally for the browser check [verified 29 Nov 2026].
+
 ## 4. Page-tool bridge contract (Bolna ⇄ Next.js ⇄ side panel ⇄ content script)
 
 Bolna cannot call into the side panel directly. Its **custom functions** call our Next.js HTTP API; Next.js relays the request over a WebSocket to the correct panel; the panel forwards it to the content script via `chrome.runtime` ports. This replaces LiveKit RPC.

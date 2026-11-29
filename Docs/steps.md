@@ -90,10 +90,11 @@ Evidence must be concrete: command name, pass/fail, and the exact manual observa
 ### Phase B — Page layer
 
 #### Step 4 — Content script: snapshot + redaction
-- [ ] Candidate ranking, `data-disha-id`, compact snapshot ≤15 KiB.
-- [ ] Password/OTP/Aadhaar/PAN fields never enter the snapshot.
-- [ ] DOM signature change detection.
+- [x] Candidate ranking, `data-disha-id`, compact snapshot ≤15 KiB.
+- [x] Password/OTP/Aadhaar/PAN fields never enter the snapshot.
+- [x] DOM signature change detection.
 - **Validate**: unit tests on redaction + browser test on a local fixture page; grep snapshot log for sensitive values.
+- **Evidence (29 Nov 2026)**: `typecheck` 4/4, `lint` 4/4, `test` 4/4 (`@disha/extension` 15/15). Browser fixture produced 15 ranked candidates, 2,961 bytes, `truncated: false`, `leaks: []`, shadow + same-origin frame candidates present, and a heading mutation changed the signature `4e300cc1 → 3e7fe840` in 183 ms.
 
 #### Step 5 — Highlight overlay + scroll + tooltip
 - [ ] Shadow DOM overlay, stable highlight, tooltip in Hindi/English.

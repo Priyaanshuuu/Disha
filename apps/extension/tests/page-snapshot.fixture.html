@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mock status portal — Disha fixture</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; margin: 24px; }
+      label { display: block; margin: 8px 0 2px; }
+      input { padding: 6px; min-width: 260px; }
+      button { padding: 8px 12px; margin: 8px 8px 8px 0; }
+      #snapshot-output { white-space: pre-wrap; background: #f4f4f4; padding: 12px; max-height: 320px; overflow: auto; }
+    </style>
+  </head>
+  <body>
+    <h1 id="status-heading">Application status</h1>
+    <p>Aadhaar: 1234 5678 9012</p>
+    <p>OTP 826431</p>
+
+    <label for="applicant-name">Applicant name</label>
+    <input id="applicant-name" name="applicantName" value="Asha Kumar" />
+
+    <label for="aadhaar">Aadhaar number</label>
+    <input id="aadhaar" name="aadhaarNumber" value="1234 5678 9012" />
+
+    <label for="otp">OTP</label>
+    <input id="otp" autocomplete="one-time-code" value="826431" />
+
+    <label for="password">Password</label>
+    <input id="password" type="password" value="hunter2!" />
+
+    <button id="check-status">Check status</button>
+    <button id="download">Download receipt</button>
+
+    <div id="shadow-host"></div>
+    <iframe id="frame" srcdoc="<button id='frame-action'>Frame action</button>" title="Mock frame"></iframe>
+
+    <h2>Snapshot output</h2>
+    <pre id="snapshot-output" aria-hidden="true">waiting…</pre>
+    <script src="./page-snapshot.bundle.js"></script>
+  </body>
+</html>
