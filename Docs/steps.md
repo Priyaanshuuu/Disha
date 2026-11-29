@@ -112,9 +112,10 @@ Evidence must be concrete: command name, pass/fail, and the exact manual observa
 ### Phase C — Bridge and reasoning
 
 #### Step 7 — Next.js app + session mint route
-- [ ] `/api/bolna-session`: server-side Bolna key, short-lived single-use session, `userData` includes `disha_session_id`.
-- [ ] No key in client bundle.
+- [x] `/api/bolna-session`: server-side Bolna key, short-lived single-use session, `userData` includes `disha_session_id`.
+- [x] No key in client bundle.
 - **Validate**: integration test with a mocked Bolna mint response; bundle scan for key names.
+- **Evidence (29 Nov 2026)**: `typecheck` 4/4, `lint` 4/4, `test` 4/4 (`@disha/web` 6/6), `build` 2/2 buildable packages. `POST /api/bolna-session` is emitted as a dynamic server route; it zod-validates `{ user_data: { disha_session_id } }`, reads `BOLNA_API_KEY` / `BOLNA_AGENT_ID` only in the handler, forwards `{ agent_id, user_data }` to `https://api.bolna.ai/web-call/session` with `cache: no-store`, validates the returned SDK session (`expires_in <= 120`) and replies with `Cache-Control: no-store`. Integration tests mock the mint response and verify authorization header, `disha_session_id` forwarding, 400/500/429/502 paths, and that upstream error details and credentials are never returned. A production build with fake `bn-step7-canary-*` env values passed `npm run scan:client-bundle --workspace @disha/web`: 11 client files scanned, 4 patterns checked, 0 leaks. Next 16 `cacheComponents` rejects `dynamic`/`runtime` segment config, so those exports were removed in line with the installed migration guide; the route remains request-time dynamic.
 
 #### Step 8 — WebSocket bridge hub
 - [ ] `disha_session_id` registration, per-panel routing, `turnId`, timeouts, reconnect.

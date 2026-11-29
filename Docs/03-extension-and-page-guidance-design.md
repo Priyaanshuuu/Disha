@@ -40,6 +40,8 @@ Three screens, under 30 seconds (from `01-product-spec.md` §4.4):
 
 No secret lives in the extension. The Next.js route holds the Bolna API key server-side and returns an ephemeral session (~120 s TTL, single use). The panel also opens a WebSocket to the Next.js bridge using a `disha_session_id` passed into Bolna via `userData`.
 
+Step 7 implements the mint handler in `apps/web/app/api/bolna-session/route.ts` with schemas in `session.ts`. The panel-generated `disha-{uuid}` id is validated before any upstream call; Bolna receives `{ agent_id, user_data }` from server-only env vars, and the response is accepted only when it matches the documented Web Call `Session` shape with `expires_in <= 120` [verified 29 Nov 2026]. Errors are sanitized and carry `Cache-Control: no-store`. A production build with fake canary credentials produced a dynamic route and a clean client-bundle scan, so no key name or value reached browser assets.
+
 ## 3. Live page snapshot (the "element map")
 
 The content script never sends raw HTML. It sends a compact, redacted, ranked list of candidates.
