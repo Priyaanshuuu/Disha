@@ -97,9 +97,10 @@ Evidence must be concrete: command name, pass/fail, and the exact manual observa
 - **Evidence (29 Nov 2026)**: `typecheck` 4/4, `lint` 4/4, `test` 4/4 (`@disha/extension` 15/15). Browser fixture produced 15 ranked candidates, 2,961 bytes, `truncated: false`, `leaks: []`, shadow + same-origin frame candidates present, and a heading mutation changed the signature `4e300cc1 → 3e7fe840` in 183 ms.
 
 #### Step 5 — Highlight overlay + scroll + tooltip
-- [ ] Shadow DOM overlay, stable highlight, tooltip in Hindi/English.
-- [ ] Harmless scroll only; no click/autofill/submission.
+- [x] Shadow DOM overlay, stable highlight, tooltip in Hindi/English.
+- [x] Harmless scroll only; no click/autofill/submission.
 - **Validate**: browser test at three viewport sizes; overlay survives minor DOM changes.
+- **Evidence (29 Nov 2026)**: `typecheck` 4/4, `lint` 4/4, `test` 4/4 (`@disha/extension` 22/22). Browser harness at 1200×800, 768×900 and 390×844: ring alignment `dx/dy/dw/dh = 0` before and after a 46.4 px DOM shift; Hindi and English tooltips verified; shadow-only host `aria-hidden=true`; clicks `0`, submissions `0`, input value unchanged; console errors `0`.
 
 #### Step 6 — Chrome MV3 shell and side panel UI
 - [ ] Right-docked side panel, background worker, React UI shell.

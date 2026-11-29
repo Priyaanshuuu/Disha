@@ -1,4 +1,5 @@
 export type Bbox = [number, number, number, number];
+export type ScrollBlock = "start" | "center" | "end" | "nearest";
 
 /**
  * A DOM-free view consumed by the snapshot builder. The real DOM adapter in

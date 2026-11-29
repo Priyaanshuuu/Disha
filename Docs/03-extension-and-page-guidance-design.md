@@ -113,6 +113,8 @@ Rules:
 - Respect `prefers-reduced-motion`: replace pulse with a static thick ring.
 - Accessibility: overlay is `aria-hidden`; the panel carries the spoken instruction and a screen-reader label.
 
+Step 5 implements this with `find-element.ts` (safe internal ids plus document-relative rects), `scroll.ts` (sticky-header-aware scroll only), and `highlight.ts` (single Shadow DOM overlay, language-aware tooltip, tracker that re-finds the target on mutation/scroll/resize). The fixture is `apps/extension/tests/highlight.fixture.html` with harness `highlight-viewports.html` and entry `highlight-entry.ts`; bundle with esbuild and serve locally for the three-viewport browser check [verified 29 Nov 2026]. That check exposed and fixed an iframe-coordinate bug: an overlay inside a frame must stop its rect conversion at its own document rather than adding the parent frame offset.
+
 ## 6. Page-change detection
 
 - `MutationObserver` on `document.body` (subtree, childList, attributes for `hidden`/`class`/`style`), debounced ~150 ms.

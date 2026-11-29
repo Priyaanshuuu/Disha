@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Disha highlight fixture</title>
+    <style>
+      body { margin: 0; font: 14px system-ui, sans-serif; color: #0f172a; }
+      header { position: sticky; top: 0; z-index: 2; height: 56px; padding: 0 16px; display: flex; align-items: center; background: #ffffff; border-bottom: 1px solid #cbd5e1; }
+      main { padding: 16px; }
+      .spacer { height: 780px; }
+      #target { padding: 10px 16px; font-size: 15px; }
+      #minor { margin-top: 12px; }
+      #note { padding: 6px; width: 220px; }
+      #submit { padding: 8px 12px; margin-left: 8px; }
+    </style>
+  </head>
+  <body>
+    <header>Mock status portal sticky header</header>
+    <main>
+      <h1>Application status</h1>
+      <form id="mock-form">
+        <div class="spacer"></div>
+        <button id="target" type="submit">Check status</button>
+        <p id="minor">Minor text before</p>
+        <input id="note" value="untouched" />
+        <button id="submit" type="button">Submit application</button>
+      </form>
+      <div class="spacer"></div>
+    </main>
+    <script src="./highlight.bundle.js"></script>
+  </body>
+</html>
