@@ -1,14 +1,15 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import next from "next";
 import { WebSocket, WebSocketServer } from "ws";
-import { createBridgeHub, type HubSocket } from "./lib/bridge-hub";
+import { type HubSocket } from "./lib/bridge-hub";
 import { BRIDGE_WS_PATH } from "./lib/bridge-protocol";
+import { getBridgeHub } from "./lib/bridge-runtime";
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = process.env.DISHA_HOST ?? "127.0.0.1";
 const port = Number.parseInt(process.env.PORT ?? "3000", 10);
 
-const hub = createBridgeHub({ requestTimeoutMs: 3_000 });
+const hub = getBridgeHub();
 const wss = new WebSocketServer({ noServer: true });
 
 function toHubSocket(ws: WebSocket): HubSocket {

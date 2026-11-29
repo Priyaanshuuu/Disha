@@ -43,17 +43,20 @@ describe("buildDishaAgentConfig", () => {
     });
     expect(toolsConfig.output).toEqual(toolsConfig.input);
     expect(tools.map((tool) => tool.name)).toEqual([
-      "page_read",
+      "page_plan",
+      "page_snapshot",
       "page_highlight",
-      "page_activate",
+      "page_scroll",
+      "page_describe",
     ]);
     expect(tools.every((tool) => tool.key === "custom_task")).toBe(true);
-    expect(tools[0]?.value.url).toBe("https://api.disha.test/api/page/read");
-    expect(toolsConfig.api_tools.tools_params.page_read).toEqual(
+    expect(tools[0]?.value.url).toBe("https://api.disha.test/api/page/plan");
+    expect(tools[0]?.pre_call_message).toBe("एक सेकंड, मैं पेज देख रहा हूँ…");
+    expect(toolsConfig.api_tools.tools_params.page_plan).toEqual(
       tools[0]?.value,
     );
     expect(config.agent_prompts.task_1.system_prompt).toContain(
-      "Quote on-screen labels exactly",
+      "{{disha_session_id}}",
     );
   });
 
@@ -78,7 +81,7 @@ describe("buildDishaAgentConfig", () => {
     });
     const tools = config.agent_config.tasks[0]!.tools_config.api_tools.tools;
 
-    expect(tools[0]?.value.url).toBe("http://localhost:3000/api/page/read");
+    expect(tools[0]?.value.url).toBe("http://localhost:3000/api/page/plan");
   });
 
   it("rejects an insecure non-local tool origin", () => {

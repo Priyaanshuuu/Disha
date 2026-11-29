@@ -48,6 +48,8 @@ agent_prompts.task_1.system_prompt
 
 Bolna custom functions follow the OpenAI-style schema plus `key: "custom_task"` and `value: { method, url, param, headers? }`. `pre_call_message` is the spoken acknowledgement while our Next.js route runs [verified]. In `api_tools`, `tools` is an **array** of those full function objects and `tools_params` is a name-keyed map containing only each function's `value` execution config [verified from live HTTP 400 + OpenAPI `type: array`]. The docs prose saying "JSON string" is stale.
 
+Step 10 exposes exactly five functions to the front LLM: `page_plan`, `page_snapshot`, `page_highlight`, `page_scroll` and `page_describe`. Only `page_plan` has the acknowledgement "एक सेकंड, मैं पेज देख रहा हूँ…" / "One moment, let me look at the page." and only it calls the strong reasoner. Context variables defined in the prompt are auto-substituted into functions, so `{{disha_session_id}}` is defined in the system prompt and mapped into every call; Bolna cannot mint a fresh per-turn value, so `turn_id` is optional and the Next.js route resolves it [verified 29 Nov 2026].
+
 Bolna-side engine settings we tune [verified]:
 - `endpointing` in milliseconds; docs default is 500 ms. Use 400–500 ms for hesitant/elderly speakers, 100–150 ms for fast scripts.
 - `vad_threshold` and `vad_prefix_padding_ms` apply regardless of transcriber.

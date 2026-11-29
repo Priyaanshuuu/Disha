@@ -78,6 +78,11 @@ export const BridgeRequestSchema = z.discriminatedUnion("method", [
 ]);
 
 export type BridgeRequest = z.infer<typeof BridgeRequestSchema>;
+export type PageSnapshotRequest = z.infer<typeof PageSnapshotRequestSchema>;
+export type PageHighlightRequest = z.infer<typeof PageHighlightRequestSchema>;
+export type PageScrollRequest = z.infer<typeof PageScrollRequestSchema>;
+export type PageDescribeRequest = z.infer<typeof PageDescribeRequestSchema>;
+export type PageStateEvent = z.infer<typeof PageStateEventSchema>;
 
 const successBase = {
   ok: z.literal(true),

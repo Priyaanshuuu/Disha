@@ -1,3 +1,4 @@
+import type { BridgeResponse } from "@disha/shared";
 import {
   ClientToHubMessageSchema,
   HubToCallerMessageSchema,
@@ -22,6 +23,10 @@ export interface BridgeHubOptions {
 
 export interface BridgeHub {
   connect(socket: HubSocket): void;
+  invoke(
+    request: RoutedBridgeRequest,
+    timeoutMs?: number,
+  ): Promise<BridgeResponse>;
   getPageState(dishaSessionId: string): PageStateEvent | undefined;
   close(): void;
 }
@@ -32,15 +37,26 @@ interface Client {
   isPanel: boolean;
 }
 
+type PendingCaller =
+  | { kind: "socket"; client: Client }
+  | { kind: "internal"; resolve: (response: BridgeResponse) => void };
+
 interface PendingRequest {
   requestId: string;
-  caller: Client;
+  caller: PendingCaller;
   panel: Client;
   sessionId: string;
   turnId: string;
   seq: number;
   request: RoutedBridgeRequest;
   timer: ReturnType<typeof setTimeout>;
+}
+
+function createRequestId(): string {
+  const random =
+    globalThis.crypto?.randomUUID?.() ??
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  return `http-${random}`;
 }
 
 export function createBridgeHub(options: BridgeHubOptions = {}): BridgeHub {
@@ -60,24 +76,33 @@ export function createBridgeHub(options: BridgeHubOptions = {}): BridgeHub {
     }
   };
 
-  const sendToCaller = (
-    client: Client,
-    message: unknown,
-  ): void => {
+  const sendToCaller = (client: Client, message: unknown): void => {
     const parsed = HubToCallerMessageSchema.safeParse(message);
     if (parsed.success) {
       safeSend(client.socket, parsed.data);
     }
   };
 
-  const sendToPanel = (
-    client: Client,
-    message: unknown,
-  ): void => {
+  const sendToPanel = (client: Client, message: unknown): void => {
     const parsed = HubToPanelMessageSchema.safeParse(message);
     if (parsed.success) {
       safeSend(client.socket, parsed.data);
     }
+  };
+
+  const respondToCaller = (
+    entry: PendingRequest,
+    response: BridgeResponse,
+  ): void => {
+    if (entry.caller.kind === "socket") {
+      sendToCaller(entry.caller.client, {
+        type: "bridge_response",
+        requestId: entry.requestId,
+        response,
+      });
+      return;
+    }
+    entry.caller.resolve(response);
   };
 
   const failPending = (
@@ -87,11 +112,7 @@ export function createBridgeHub(options: BridgeHubOptions = {}): BridgeHub {
   ): void => {
     clearTimeout(entry.timer);
     pending.delete(entry.requestId);
-    sendToCaller(entry.caller, {
-      type: "bridge_response",
-      requestId: entry.requestId,
-      response: bridgeError(entry.request, code, message),
-    });
+    respondToCaller(entry, bridgeError(entry.request, code, message));
   };
 
   const markEarlierTurnsStale = (
@@ -120,7 +141,7 @@ export function createBridgeHub(options: BridgeHubOptions = {}): BridgeHub {
     unregisterPanel(client);
 
     for (const entry of [...pending.values()]) {
-      if (entry.caller === client) {
+      if (entry.caller.kind === "socket" && entry.caller.client === client) {
         clearTimeout(entry.timer);
         pending.delete(entry.requestId);
       } else if (entry.panel === client) {
@@ -145,6 +166,54 @@ export function createBridgeHub(options: BridgeHubOptions = {}): BridgeHub {
     client.isPanel = true;
   };
 
+  const startPending = (input: {
+    request: RoutedBridgeRequest;
+    panel: Client;
+    caller: PendingCaller;
+    timeoutMs: number;
+    requestId?: string;
+  }): string => {
+    let requestId = input.requestId ?? createRequestId();
+    while (pending.has(requestId)) {
+      requestId = createRequestId();
+    }
+
+    const sessionId = input.request.disha_session_id;
+    const seq = (latestSeq.get(sessionId) ?? 0) + 1;
+    latestSeq.set(sessionId, seq);
+    markEarlierTurnsStale(sessionId, seq);
+
+    const timer = setTimeout(() => {
+      const entry = pending.get(requestId);
+      if (!entry || entry.seq !== latestSeq.get(sessionId)) {
+        return;
+      }
+      failPending(
+        entry,
+        "TIMEOUT",
+        `The panel did not reply within ${input.timeoutMs} ms.`,
+      );
+    }, input.timeoutMs);
+
+    pending.set(requestId, {
+      requestId,
+      caller: input.caller,
+      panel: input.panel,
+      sessionId,
+      turnId: requestTurnId(input.request),
+      seq,
+      request: input.request,
+      timer,
+    });
+
+    sendToPanel(input.panel, {
+      type: "bridge_request",
+      requestId,
+      request: input.request,
+    });
+    return requestId;
+  };
+
   const handleInvoke = (
     client: Client,
     message: Extract<
@@ -153,8 +222,7 @@ export function createBridgeHub(options: BridgeHubOptions = {}): BridgeHub {
     >,
   ): void => {
     const request = message.request;
-    const sessionId = request.disha_session_id;
-    const panel = panels.get(sessionId);
+    const panel = panels.get(request.disha_session_id);
     if (!panel) {
       sendToCaller(client, {
         type: "bridge_response",
@@ -181,37 +249,12 @@ export function createBridgeHub(options: BridgeHubOptions = {}): BridgeHub {
       return;
     }
 
-    const seq = (latestSeq.get(sessionId) ?? 0) + 1;
-    latestSeq.set(sessionId, seq);
-    markEarlierTurnsStale(sessionId, seq);
-
-    const timer = setTimeout(() => {
-      const entry = pending.get(message.requestId);
-      if (!entry || entry.seq !== latestSeq.get(sessionId)) {
-        return;
-      }
-      failPending(
-        entry,
-        "TIMEOUT",
-        `The panel did not reply within ${requestTimeoutMs} ms.`,
-      );
-    }, requestTimeoutMs);
-
-    pending.set(message.requestId, {
-      requestId: message.requestId,
-      caller: client,
+    startPending({
+      request,
       panel,
-      sessionId,
-      turnId: requestTurnId(request),
-      seq,
-      request,
-      timer,
-    });
-
-    sendToPanel(panel, {
-      type: "bridge_request",
+      caller: { kind: "socket", client },
+      timeoutMs: requestTimeoutMs,
       requestId: message.requestId,
-      request,
     });
   };
 
@@ -239,11 +282,7 @@ export function createBridgeHub(options: BridgeHubOptions = {}): BridgeHub {
 
     clearTimeout(entry.timer);
     pending.delete(entry.requestId);
-    sendToCaller(entry.caller, {
-      type: "bridge_response",
-      requestId: entry.requestId,
-      response: message.response,
-    });
+    respondToCaller(entry, message.response);
   };
 
   const handlePageState = (
@@ -301,14 +340,40 @@ export function createBridgeHub(options: BridgeHubOptions = {}): BridgeHub {
       socket.onClose(() => disconnect(client));
     },
 
+    invoke(request, timeoutMs = requestTimeoutMs) {
+      if (closed) {
+        return Promise.resolve(
+          bridgeError(request, "HUB_CLOSED", "The bridge hub is closed."),
+        );
+      }
+      const panel = panels.get(request.disha_session_id);
+      if (!panel) {
+        return Promise.resolve(
+          bridgeError(
+            request,
+            "NO_PANEL",
+            "No panel is registered for this session.",
+          ),
+        );
+      }
+      return new Promise<BridgeResponse>((resolve) => {
+        startPending({
+          request,
+          panel,
+          caller: { kind: "internal", resolve },
+          timeoutMs,
+        });
+      });
+    },
+
     getPageState(dishaSessionId) {
       return pageStates.get(dishaSessionId);
     },
 
     close() {
       closed = true;
-      for (const entry of pending.values()) {
-        clearTimeout(entry.timer);
+      for (const entry of [...pending.values()]) {
+        failPending(entry, "HUB_CLOSED", "The bridge hub was closed.");
       }
       pending.clear();
       panels.clear();
