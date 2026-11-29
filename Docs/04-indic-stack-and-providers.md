@@ -85,7 +85,7 @@ There is **no LiveKit Build free-tier assumption** in this plan. Do not repeat t
 | Endpointing | Provider semantic endpointing where available | Bolna engine `endpointing` 400–500 ms | Push-to-talk |
 | Front LLM | Fast tool-calling model on Bolna | Another supported model in config | "अभी उत्तर नहीं दे पा रहा" + stop |
 | Strong reasoner | Our Next.js route | Cached previous verified plan | Honest not-found + one question |
-| Live captions | No documented Web Call transcript event | Separate caption path / support request | Explicitly reduced captions; needs approval |
+| Live captions | No documented Web Call transcript event | Separate caption path / support request | Explicitly reduced captions; approved 30 Nov 2026 |
 
 ## 6. Bake-off plan (Step 14)
 

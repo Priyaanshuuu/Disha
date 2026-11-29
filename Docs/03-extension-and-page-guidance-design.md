@@ -9,7 +9,7 @@ Manifest V3, Chrome 114+ [verified]:
 
 | Surface | Job | Tech |
 |---|---|---|
-| `side_panel` (docked **right**) | Voice, captions, language chip, journey tracker, controls | React + TypeScript, Vite |
+| `side_panel` (docked **right**) | Voice, reduced-caption disclosure, language chip, journey tracker, controls | React + TypeScript, Vite |
 | `background` service worker | Message router, tab awareness, session bootstrap, reconnects | TypeScript, no React, no DOM |
 | Content script (`isolated` world) | Reads live DOM, detects changes, owns the highlight overlay | TypeScript + Shadow DOM overlay |
 | Mock portal page | Backup demo when a real portal misbehaves | Next.js route in `apps/web` |
@@ -24,7 +24,7 @@ Permissions (least privilege):
 ```
 src/
   background/index.ts       sidePanel.setPanelBehavior, tab ports, reconnect
-  sidepanel/App.tsx         live captions, orb, chip, controls, dev overlay
+  sidepanel/App.tsx         reduced-caption disclosure, orb, chip, controls, dev overlay
   content/index.ts          snapshot builder, MutationObserver, overlay mount
   shared/bridge.ts          zod schemas for every page-tool method
   shared/redaction.ts       sensitive field classifier

@@ -65,7 +65,7 @@ Rules:
 | TTS | Bulbul v4 Flash | Bulbul v3 (required for Malayalam/Odia) | Captions-only + disclosure |
 | Page data | Fresh redacted snapshot | Approved flow-card hints | "not found" + one question |
 | Crawler | robots/sitemap-compliant Crawlee crawl | Hand-written flow cards | Mock portal |
-| Captions | No documented SDK transcript event | Separate STT path or reduced captions | Approved disclosure only |
+| Captions | No documented SDK transcript event | Separate STT path or reduced captions | Reduced captions approved 30 Nov 2026 |
 
 There is **no `FallbackAdapter`** in this architecture. Provider fallback is achieved by typed config variants plus our bridge/state machine. Do not import LiveKit fallback code.
 

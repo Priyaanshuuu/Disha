@@ -116,16 +116,16 @@ Rules:
 
 ## 6. Captions: explicit gap
 
-`@bolna/web-call` exposes only these events [verified]: `state-change`, `media-permission`, `call-start`, `call-end`, `error`, `volume-level`. **There is no documented in-call transcript event.** Transcripts are available in the post-call execution record.
+`@bolna/web-call` exposes only these events [verified]: `state-change`, `media-permission`, `call-start`, `call-end`, `error`, `volume-level`. **There is no documented or source-visible in-call transcript event.** The installed v3.0.1 source and upstream `src/call.ts` / `src/events.ts` emit no caption payload and never enable a WebRTC data channel. Transcripts are available in the post-call execution record.
 
 Step 11 wraps those six events in `apps/extension/src/voice`. One SDK instance is created per call because SIP credentials are single-use; `start()` is invoked directly in the panel's click handler, and the wrapper subscribes before starting. `state-change` drives `connecting` / `ringing` / `listening` / `idle` / `ended`, `call-start` confirms the connected run, `call-end` reports its reason, `error` keeps a sticky honest failure state, and `volume-level` drives the orb scale. The generated config remains the only source of agent behaviour; the panel never receives a Bolna key [implemented 30 Nov 2026; session mint verified with `BOLNA_AGENT_ID`, and the user confirmed a working live call in their own browser with mic permission].
 
 Options, in order of preference:
-1. Test whether Bolna support can expose a transcript/data-channel event for web calls `[unverified]`. If available, use it.
-2. Run a separate browser STT path for user captions only; disclose if Hindi quality is poor.
-3. Reduce scope honestly: audio + highlighted tooltip + `volume-level` orb, with no live word-by-word captions. This changes F2 and must be approved, not silently assumed.
+1. Test whether Bolna support can expose a transcript/data-channel event for web calls `[unverified]`. Official docs and installed/upstream SDK source show no such event or enabled data channel, so this is not available now.
+2. Run a separate browser STT path for user captions only; disclose if Hindi quality is poor `[not chosen]`.
+3. **Chosen and user-approved 30 Nov 2026:** reduce scope honestly to audio + highlighted tooltip + `volume-level` orb, with no live word-by-word captions. F2 is not green as live captions.
 
-Do not claim live captions until one of these is proven.
+Do not claim live captions. The side panel displays this disclosure in Hindi and English.
 
 ## 7. Latency budget
 

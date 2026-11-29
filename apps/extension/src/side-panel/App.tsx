@@ -4,6 +4,7 @@ import {
   PageSnapshotResponseSchema,
 } from "@disha/shared";
 import { useEffect, useReducer, useRef, useState } from "react";
+import { CAPTIONS_NOTICE } from "../shell/captions";
 import { getChrome, type ChromePort } from "../shell/chrome-api";
 import {
   PANEL_PORT_NAME,
@@ -491,6 +492,13 @@ export function App() {
           placeholder="http://localhost:3000"
         />
         <p className="meta">Mint endpoint: {sessionUrl}</p>
+      </section>
+
+      <section className="block">
+        <h2>Captions</h2>
+        <p className="meta" data-testid="captions-disclosure">
+          {CAPTIONS_NOTICE[language]}
+        </p>
       </section>
 
       <section className="block">

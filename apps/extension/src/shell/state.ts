@@ -1,5 +1,7 @@
 import type { PanelState } from "./protocol";
 
+export type PanelLanguage = "hi" | "en";
+
 export type CallPanelState =
   | "idle"
   | "connecting"

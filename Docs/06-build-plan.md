@@ -39,7 +39,7 @@ We explicitly **do not** add: auto-fill, OTP/CAPTCHA solving, mobile, 22-languag
 | **M3 Backend + bridge** | 7–8 | `/api/bolna-session`, WS hub keyed by `disha_session_id`, `turnId`, reconnect, timeouts | Two-panel routing test; stale `turnId` ignored; disconnect/reconnect works |
 | **M4 Reasoning + functions** | 9–10 | `/api/page-plan` strong reasoner, Bolna custom functions with `pre_call_message` | Found / not-found / drift fixtures pass; each function returns through the bridge |
 | **M5 Voice loop** | 11 | `@bolna/web-call` client, event → UI state mapping, clean call end | Real short call; mic permission; state transitions observed; call ends cleanly |
-| **M6 Captions decision** | 12 | Transcript event investigation or approved reduced-caption path | Live caption observed **or** reduced captions explicitly approved; F2 status updated honestly |
+| **M6 Captions decision** | 12 | Transcript event investigation or approved reduced-caption path | Reduced captions explicitly approved 30 Nov 2026; F2 status updated honestly |
 | **M7 Interruption + languages** | 13–14 | Ducking, stale-turn cancel, endpointing tuning, provider bake-off | ≥8/10 clean stops on laptop speakers; provider matrix updated from samples |
 | **M8 Grounding + reliability** | 15–16 | Crawler/flow cards, per-turn trace, dev overlay, recorded eval set | ≥9/10 flow completion; p50/p95 recorded; redaction log scan clean |
 | **M9 Safety + demo** | 17–18 | Adversarial safety script, disclosures, mock portal, backup video, judge Q&A | Cold-start demo twice with no live-site dependency; all claims evidenced |
@@ -66,7 +66,7 @@ The three-line manual test format is still useful after a step is approved:
 
 This is no longer a clock-driven cut list; it is the order in which we honestly reduce scope when a provider or browser capability fails.
 
-1. Missing Web Call transcript event → reduced-captions disclosure (requires approval).
+1. Missing Web Call transcript event → reduced-captions disclosure (approved 30 Nov 2026).
 2. Bulbul v4 Flash unavailable → Bulbul v3; Malayalam/Odia stay on v3.
 3. Third portal unavailable → two portals.
 4. Dashboard polish unavailable → JSON flow cards edited by hand.

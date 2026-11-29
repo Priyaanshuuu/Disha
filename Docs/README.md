@@ -87,7 +87,7 @@ Confidence [judgement]: the core loop (talk → page-aware answer → highlight)
  │  - redacted element map        │        │  Fast/front LLM (only voice out)  │
  │  - highlight / scroll / tip    │◄──WS───│  Strong reasoner runs in Next.js  │
  │ Side panel (@bolna/web-call)   │        │  Custom functions → Next.js APIs  │
- │  mic, orb, captions, language  │        └───────────────┬───────────────────┘
+ │ mic, orb, caption disclosure  │        └───────────────┬───────────────────┘
  └───────────────┬────────────────┘                        │ HTTPS
                  │ HTTPS                     ┌─────────────▼───────────────────┐
         ┌────────▼─────────────┐              │ Next.js App Router (TypeScript) │
@@ -124,7 +124,7 @@ How one turn flows:
 | Page understanding | Compact **redacted element map** over HTTP/WS bridge, never raw DOM | Smaller context is faster and hallucinates less. The bridge is our own TS code. | Screenshots (explicitly cut) |
 | Crawling | **Live snapshot + polite offline crawl of 2–3 portals** | Live DOM handles logged-in state and drift; offline crawl builds hand-verified flow cards. Cards are hints, never authority. | Hand-written flow cards + mock portal if crawling is blocked |
 | Reliability | Timeouts, turn IDs, reconnect, state machine, custom metrics, recorded evals | Reliability prioritised over features; see `09-reliability-and-evals.md`. | Captions-only mode with an honest apology |
-| Captions | **Gap to solve:** Web Call SDK has no transcript event | SDK exposes state, media permission, call start/end, error and volume only [verified]. Need a separate caption path or honest reduction. | Audio + highlighted tooltip only, disclosed |
+| Captions | **Reduced scope approved 30 Nov 2026:** no live transcript event | SDK exposes state, media permission, call start/end, error and volume only [verified]; no data channel enabled. | Audio + highlighted tooltip only, disclosed |
 | Language policy | Provider mix on **input**, ~10–11 on **output**, text-only elsewhere | ASR coverage exceeds TTS coverage. Never claim 22 at demo quality. | Nearest available voice with explicit disclosure |
 | Autonomy | Guide-first. Only harmless auto-actions (scroll, open a menu) with confirmation | OTP, captcha and login steps need the human; trust | None |
 | Demo | 2–3 pre-tested flows + a backup video | Live government sites are slow, change layout, and show captchas | Local mock portal |

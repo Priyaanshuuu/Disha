@@ -32,9 +32,8 @@ Many Indian government portals are built around the department's process, not ar
 │ Disha             [हिन्दी ▾] │  language chip: "Auto" until locked
 │ Step 2 of 5  ●●○○○         │  journey tracker
 ├────────────────────────────┤
-│ You:   PAN आधार से लिंक…    │  live captions: grey while partial, black when final
-│ Disha: 'Link Aadhaar        │
-│        Status' पर क्लिक     │
+│ Instruction: 'Link Aadhaar  │  no live transcript; Disha speaks
+│        Status' पर क्लिक     │  and highlights the page control
 │        कीजिए                │
 │ ↳ shown on page (orange)    │
 ├────────────────────────────┤
@@ -51,9 +50,9 @@ Chrome docks the side panel on the **right** by default [verified], which satisf
 | State | What the user sees | What is happening |
 |---|---|---|
 | Idle | Grey orb | Waiting for the user to tap the orb or say something |
-| Listening | Green pulsing orb, partial captions | Mic open, speech recognition running |
+| Listening | Green pulsing orb, mic status | Mic open; no live captions |
 | Thinking | Spinning dots + immediate short spoken acknowledgement | Strong reasoner and page tools running; `pre_call_message` ack starts this state, verified answer follows |
-| Speaking | Blue waveform, captions | Text to speech playing; user can interrupt |
+| Speaking | Blue waveform, orb + page tooltip | Text to speech playing; user can interrupt; no live captions |
 | Waiting for you | Orange ring on the page | Disha asked the user to click or fill something and is watching the page |
 | Problem | Red banner with a plain-language message | Mic blocked, network lost, page not readable |
 
@@ -116,7 +115,7 @@ repeat · slower · louder · go back · I'm stuck · start over · stop · "wha
 | # | Requirement |
 |---|---|
 | F1 | Open the side panel; one-time microphone permission flow |
-| F2 | Live voice conversation with captions — **currently a gap:** Web Call SDK has no documented in-call transcript event; `steps.md` Step 12 must resolve or explicitly approve reduced captions |
+| F2 | Live voice conversation with **reduced captions** — audio + highlighted tooltip + volume orb; no live word-by-word transcript. Reduced scope explicitly approved 30 Nov 2026 (Step 12). |
 | F3 | Hindi, English and code-mixed speech; automatic language detection; manual language chip |
 | F4 | Read the current page and find candidate elements (tool) |
 | F5 | Highlight an element, scroll it into view, show a tooltip in the user's language |

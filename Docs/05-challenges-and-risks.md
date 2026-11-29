@@ -19,7 +19,7 @@
 | Cross-origin iframe hides the target | Medium | Medium | Highlight the frame and say we cannot see inside | Ask user to navigate to the frame's page |
 | MV3 worker suspends mid-session | Medium | Medium | Treat worker as stateless; reconnect panel WS; re-register session | Reload panel |
 | Balance / quota exhausted during demo day | Medium | High | Watch Bolna wallet and Sarvam credits; short calls; close call after each batch | Recorded demo / local mock |
-| Web Call SDK has no live transcript event | High | Medium | Separate caption path or explicit reduced-captions disclosure; test early | Audio + highlighted tooltip only |
+| Web Call SDK has no live transcript event | High | Medium | Separate caption path or explicit reduced-captions disclosure; test early | Audio + highlighted tooltip only; approved 30 Nov 2026 |
 | Crawler blocked by robots.txt / ToS | Medium | Medium | Respect the signal; use hand-written flow cards for that portal | Mock portal |
 | Crawled flow card is stale | High | Medium | Live snapshot always wins; diff + timestamp in dashboard | Re-crawl or delete card |
 | Sensitive value leaks into a log/transcript | Low | Critical | Redaction classifier before every snapshot and before logging; tests | Stop demo, purge logs |

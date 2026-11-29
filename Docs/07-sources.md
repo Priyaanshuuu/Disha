@@ -16,7 +16,7 @@
 
 Security fact: the browser never holds a `bn-` Bolna API key. Next.js `/api/bolna-session` mints a short-lived, single-use session (~120 s TTL) [verified]. `userData` is passed through session minting and substituted into the agent prompt/welcome message [verified].
 
-**Caption gap:** no documented in-call transcript/caption event was found in the six Web Call SDK events. Post-call transcripts/recordings are available in the execution record [verified]. This is tracked in `02 §6` and Step 12 of `steps.md`.
+**Caption gap resolved by scope decision:** no documented or source-visible in-call transcript/caption event was found in the six Web Call SDK events. Post-call transcripts/recordings are available in the execution record [verified]. The user approved reduced captions on 30 Nov 2026; see `02 §6` and Step 12 of `steps.md`.
 
 ## 2. Bolna tools, platform and providers
 
