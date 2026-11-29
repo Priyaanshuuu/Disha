@@ -1,0 +1,205 @@
+# Steps — how we build Disha, one step at a time
+
+> Added 29 Nov 2026. This is the **execution protocol** for the Bolna-based architecture in `README.md` and `Docs/02`–`Docs/09`.
+> Read this file before any implementation. It overrides the old "follow milestones in one go" instruction in `06-build-plan.md`.
+
+## 0. The rule you asked for
+
+**No step is skipped and the next step starts only after you approve the current one.**
+
+For every numbered step:
+
+```text
+I analyze the step
+  → I implement only that step
+  → I validate it with real checks/tests
+  → I report evidence, risks and blockers
+  → YOU say "approved"
+  → only then we move to the next step
+```
+
+If validation cannot be run, I must mark the step **BLOCKED** and ask you. I must not say "done" on assumption.
+
+## 1. What you should say
+
+To start or advance one step, say exactly:
+
+> **start step 1**
+
+or
+
+> **start step 4**
+
+After I report a step, say:
+
+> **approved**
+
+or, if it is not acceptable:
+
+> **fix step 4: [what is wrong]**
+
+Other useful commands:
+
+| You say | Meaning |
+|---|---|
+| `status` | Show the current step, what is done, and what is next |
+| `validate step 4` | Re-run validation only; do not change code |
+| `blocked step 4` | Mark it blocked and record why |
+| `skip step 4` | Only if you explicitly accept the risk; record it |
+| `go back to step 4` | Reopen an approved step for fixes |
+| `update docs only` | Change documentation, no application code |
+| `approved` | Approve the step I just reported; then wait for `start step N` |
+
+Important: saying `approved` means the current step is accepted. It does **not** automatically start the next one. I will wait for `start step N`.
+
+## 2. Validation ladder
+
+Every step must state which of these were actually run:
+
+1. **Static**: `tsc --noEmit`, ESLint, manifest/schema validation.
+2. **Unit**: Vitest tests for pure TS logic (redaction, schemas, config, language matrix).
+3. **Integration**: API routes, WS bridge, mocked Bolna functions; real HTTP calls where possible.
+4. **Browser/extension**: load unpacked extension, side panel opens, content script works on a test page.
+5. **Live call**: Bolna Web Call with real mic; interruption and provider tests.
+
+Evidence must be concrete: command name, pass/fail, and the exact manual observation. A green "looks right" is not validation.
+
+## 3. Ordered steps
+
+### Phase A — Foundations
+
+#### Step 1 — Repository and package skeleton
+- [ ] Turbo/npm workspace with `apps/extension`, `apps/web`, `packages/shared`, `packages/agent-config`.
+- [ ] TypeScript strict mode in every package; shared tsconfig.
+- [ ] Basic lint/test/typecheck scripts at root.
+- **Validate**: root `typecheck`, `lint`, `test` all pass on empty skeleton.
+- **Approval gate**: you approve before any feature code.
+
+#### Step 2 — Shared contracts and language matrix
+- [ ] zod schemas: `Snapshot`, `ElementCandidate`, `PlanResult`, bridge messages, Bolna config shape.
+- [ ] `language.ts`: provider capability table (Soniox, Sarvam, Bulbul, other Bolna providers).
+- [ ] Golden fixtures for one redacted snapshot and one Hinglish transcript.
+- **Validate**: schema unit tests + fixture round-trip.
+
+#### Step 3 — Typed Bolna config generator
+- [ ] Generate/validate Bolna agent JSON from TS (front LLM, transcriber, synthesizer, engine, custom functions).
+- [ ] Never store a Bolna API key in the extension or repo.
+- [ ] Record exact Bolna create/update API fields after checking docs/account `[unverified until checked]`.
+- **Validate**: generated config passes zod; a dry-run against Bolna API fails only on auth if key absent; no secret scanned in extension files.
+
+### Phase B — Page layer
+
+#### Step 4 — Content script: snapshot + redaction
+- [ ] Candidate ranking, `data-disha-id`, compact snapshot ≤15 KiB.
+- [ ] Password/OTP/Aadhaar/PAN fields never enter the snapshot.
+- [ ] DOM signature change detection.
+- **Validate**: unit tests on redaction + browser test on a local fixture page; grep snapshot log for sensitive values.
+
+#### Step 5 — Highlight overlay + scroll + tooltip
+- [ ] Shadow DOM overlay, stable highlight, tooltip in Hindi/English.
+- [ ] Harmless scroll only; no click/autofill/submission.
+- **Validate**: browser test at three viewport sizes; overlay survives minor DOM changes.
+
+#### Step 6 — Chrome MV3 shell and side panel UI
+- [ ] Right-docked side panel, background worker, React UI shell.
+- [ ] States: idle, listening, thinking, speaking, error, text-only.
+- [ ] Mic consent and type-instead fallback visible.
+- **Validate**: load unpacked; panel opens; state transitions render on button clicks; no console errors.
+
+### Phase C — Bridge and reasoning
+
+#### Step 7 — Next.js app + session mint route
+- [ ] `/api/bolna-session`: server-side Bolna key, short-lived single-use session, `userData` includes `disha_session_id`.
+- [ ] No key in client bundle.
+- **Validate**: integration test with a mocked Bolna mint response; bundle scan for key names.
+
+#### Step 8 — WebSocket bridge hub
+- [ ] `disha_session_id` registration, per-panel routing, `turnId`, timeouts, reconnect.
+- [ ] Methods from `03`: `page_snapshot`, `page_highlight`, `page_scroll`, `page_describe`, `page_state`.
+- **Validate**: two-client routing test; stale `turnId` ignored; disconnect/reconnect test.
+
+#### Step 9 — Strong reasoner `/api/page-plan`
+- [ ] Reads redacted snapshot + approved flow card; zod-validated `PlanResult`.
+- [ ] Only front LLM speaks; reasoner returns JSON only.
+- [ ] Signature cache; low-confidence honest not-found.
+- **Validate**: fixture tests for target found, unknown target, ambiguity, drift; latency measured.
+
+#### Step 10 — Bolna custom functions wired to Next.js
+- [ ] `page_plan`, `page_snapshot`, `page_highlight`, `page_scroll`, `page_describe` URLs and schemas.
+- [ ] `pre_call_message` ack configured on `page_plan`.
+- **Validate**: invoke each custom function with a stubbed panel; confirm bridge response and timeout behaviour.
+
+### Phase D — Voice loop
+
+#### Step 11 — Bolna Web Call client in side panel
+- [ ] `@bolna/web-call` installed and started only from a user gesture.
+- [ ] Six documented events mapped to UI states; `volume-level` drives orb.
+- [ ] `mint_failed`, `at_capacity`, `error`, `call-end` handled honestly.
+- **Validate**: real short call with mic permission; state transitions observed; session ends cleanly.
+
+#### Step 12 — Captions decision
+- [ ] Test for a documented/undocumented transcript event with Bolna support or network inspection `[unverified]`.
+- [ ] If none, choose and document: separate STT path or reduced captions.
+- **Validate**: show a live caption during a test turn or record explicit approval of reduced captions. **Do not ship F2 as green without this.**
+
+#### Step 13 — Interruption, ducking and stale-turn cancel
+- [ ] Client ducking on speech onset; turn ID invalidated on interrupt.
+- [ ] Tune Bolna endpointing/interruption settings.
+- [ ] Backchannel test: "हाँ-हाँ" vs "रुको".
+- **Validate**: 10 laptop-speaker interruptions; ≥8 clean stops; no stale highlight/audio.
+
+#### Step 14 — Language bake-off
+- [ ] Hinglish vs Soniox, Hindi vs Sarvam `saaras:v4`, one more Indic language, English.
+- [ ] TTS: Bulbul v4 Flash / v3 checks including Malayalam/Odia fallback.
+- **Validate**: recorded samples + transcript fidelity table; update `language.ts` and README claims from results.
+
+### Phase E — Grounding, reliability, demo
+
+#### Step 15 — Flow cards + offline crawler
+- [ ] Polite crawl for chosen portals; hand-checked flow cards; drift flags.
+- [ ] Portal names still placeholders in `06-build-plan.md` until you choose them.
+- **Validate**: card schema tests; manual walkthrough on each demo portal; live page wins over stale card.
+
+#### Step 16 — Telemetry, state machine and evals
+- [ ] Per-turn trace: ack, STT, bridge, reasoner, TTS, tool outcomes.
+- [ ] SLOs from `09`; dev overlay; recorded eval set.
+- **Validate**: 10-turn rehearsal report with p50/p95 and redaction log scan.
+
+#### Step 17 — Safety and honesty pass
+- [ ] OTP/CAPTCHA/login refusal, no auto-submit, disclosure text, captions/voice limitations.
+- **Validate**: adversarial script; 0 sensitive values in logs; no submission actions recorded.
+
+#### Step 18 — Demo hardening
+- [ ] Two or three flows, mock portal backup, recorded video, rehearsed talk track.
+- [ ] Judge Q&A from README checked against real behaviour.
+- **Validate**: full cold-start demo twice, no network/devtools dependencies, judge claims all evidenced.
+
+## 4. Step report template
+
+When I finish a step, I will reply in this format:
+
+```markdown
+## Step N — [name]
+Status: COMPLETE / BLOCKED / PARTIAL
+
+Analyzed:
+- [what this step required]
+
+Implemented:
+- [files changed]
+
+Validation (actual commands/observations):
+- `command` → pass/fail, evidence
+
+Risks / unresolved:
+- [anything honest, especially unverified claims]
+
+Awaiting: `approved` or `fix step N: ...`
+```
+
+## 5. Relationship to other docs
+
+- `06-build-plan.md` keeps the milestone *content* and scope, but this file controls the *order and approval gate*.
+- `09-reliability-and-evals.md` defines the validation bar for reliability steps.
+- `README.md §0` still has unresolved deadline/problem-statement inputs; Step 18 depends on them.
+- No application code is started until you say `start step 1`.

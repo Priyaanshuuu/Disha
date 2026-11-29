@@ -44,7 +44,7 @@ Many Indian government portals are built around the department's process, not ar
 └────────────────────────────┘
 ```
 
-Chrome docks the side panel on the **right** by default [verified], which satisfies the "agent on the left or right side of the screen" requirement. A left-side floating in-page widget is roadmap, not part of the two-day scope.
+Chrome docks the side panel on the **right** by default [verified], which satisfies the "agent on the left or right side of the screen" requirement. A left-side floating in-page widget is roadmap, not part of the current demo scope.
 
 ### 4.2 States
 
@@ -52,7 +52,7 @@ Chrome docks the side panel on the **right** by default [verified], which satisf
 |---|---|---|
 | Idle | Grey orb | Waiting for the user to tap the orb or say something |
 | Listening | Green pulsing orb, partial captions | Mic open, speech recognition running |
-| Thinking | Spinning dots | LLM and page tools running (a short spoken filler appears only if this exceeds ~0.8 s) |
+| Thinking | Spinning dots + immediate short spoken acknowledgement | Strong reasoner and page tools running; `pre_call_message` ack starts this state, verified answer follows |
 | Speaking | Blue waveform, captions | Text to speech playing; user can interrupt |
 | Waiting for you | Orange ring on the page | Disha asked the user to click or fill something and is watching the page |
 | Problem | Red banner with a plain-language message | Mic blocked, network lost, page not readable |
@@ -116,7 +116,7 @@ repeat · slower · louder · go back · I'm stuck · start over · stop · "wha
 | # | Requirement |
 |---|---|
 | F1 | Open the side panel; one-time microphone permission flow |
-| F2 | Live voice conversation with captions |
+| F2 | Live voice conversation with captions — **currently a gap:** Web Call SDK has no documented in-call transcript event; `steps.md` Step 12 must resolve or explicitly approve reduced captions |
 | F3 | Hindi, English and code-mixed speech; automatic language detection; manual language chip |
 | F4 | Read the current page and find candidate elements (tool) |
 | F5 | Highlight an element, scroll it into view, show a tooltip in the user's language |
@@ -127,7 +127,8 @@ repeat · slower · louder · go back · I'm stuck · start over · stop · "wha
 | F10 | Type-instead fallback |
 | F14 | **Promoted to P0:** instant client-side volume ducking on barge-in; reliability is prioritised over features |
 | F16 | Live element map from the current page (compact, redacted) plus a polite offline crawl of 2–3 portals producing hand-verified flow cards; live snapshot always wins over cards |
-| F17 | Language capability matrix: 22 languages on speech input, ~10–11 with speech output, honest captions-only elsewhere |
+| F17 | Language capability matrix assembled from Bolna providers (Soniox + Sarvam + others), ~10–11 with speech output, honest captions-only elsewhere |
+| F18 | Two-tier reasoning: fast/front LLM owns voice; strong reasoner in Next.js returns zod-validated step JSON; only one TTS owner |
 
 ### P1 — if time allows
 
@@ -151,7 +152,7 @@ Embeddable official script (the local mock portal is now a demo fallback, not ro
 | Reliability | Survives full page reloads; reconnects after a network blip without a manual restart |
 | Privacy | No audio stored. No page text stored. Logs carry timings and IDs, not transcripts, by default |
 | Performance | Page snapshot under ~50 ms on a typical page; overlay stays smooth while scrolling |
-| RPC contract | Every agent↔panel call ≤15 KiB UTF-8, zod-validated, with a 1.5–3 s timeout [verified limit] |
+| Bridge contract | Every Bolna custom-function → Next.js → WS → panel call zod-validated, ≤15 KiB snapshot, 1.5–3 s timeout |
 | Reliability SLO | Flow completion ≥9/10 rehearsals; first-try element ≥90%; barge-in ≥8/10; p50 ≤1.4 s, p95 ≤2.5 s |
 | Crawl politeness | robots.txt + crawl-delay honoured; ≤1 request / 2–5 s; depth ≤3; no login, CAPTCHA or personal data |
 | Language matrix | ASR 22 + English; TTS ~10–11; every gap has an explicit text-only fallback |
@@ -167,7 +168,7 @@ Filling forms for the user · solving captchas · handling OTP / Aadhaar / payme
 - Barge-in works in at least 8 of 10 tries on your own laptop speakers.
 - Median end-of-speech → first-audio under 1.4 s on your demo network.
 - Every demo step is verified against the live snapshot, even when a flow card suggests it.
-- No sensitive field value appears in any snapshot, RPC payload, log or transcript.
+- No sensitive field value appears in any snapshot, bridge payload, log or recorded output.
 - Recorded-set checks: WER/CER for Hindi/English/Hinglish, interruption success, and per-stage latency are measured, not guessed (see `09-reliability-and-evals.md`).
 
 ## 10. Two-minute demo script
@@ -186,8 +187,8 @@ Record a backup of every beat. Live government sites misbehave.
 ## 11. Implementation pointers (added in the 28 Nov revision)
 
 - Voice pipeline, VAD, interruptions and fallbacks: `02-voice-pipeline-design.md` and `09-reliability-and-evals.md`.
-- Extension, RPC tools, highlighting and safety: `03-extension-and-page-guidance-design.md`.
-- Language/provider capability matrix and free-tier limits: `04-indic-stack-and-providers.md`.
+- Extension, HTTP/WS page-tool bridge, highlighting and safety: `03-extension-and-page-guidance-design.md`.
+- Bolna provider matrix (Soniox/Sarvam/Bulbul) and cost limits: `04-indic-stack-and-providers.md`.
 - Live page reading and the polite offline crawler: `08-crawling-design.md`.
-- Hour-by-hour two-day milestones: `06-build-plan.md`.
+- Ordered execution steps and approval protocol: `steps.md`.
 - Research provenance: `07-sources.md`.

@@ -1,88 +1,94 @@
-# 06 — Two-day build plan (~32 focused hours + buffer)
+# 06 — Build plan (ordered and approval-gated)
 
-> Revised 28 Nov 2026. Planning against the **29 Nov** submission with an exact cut-off time to be confirmed in the dashboard (`README.md §0`).
-> Follow one milestone at a time. Commit after each, then run its 3-line manual test. Do not start the next milestone until the acceptance test passes.
+> Revised 29 Nov 2026. The earlier "two-day / ~32-hour" framing is kept only as historical hackathon context; the current instruction is **time is not the constraint**.
+> **Execution order and the approval gate are controlled by `steps.md`.** This file says what each step contains, not permission to run ahead.
 
 ## 0. Definition of done: "more than an MVP"
 
 **MVP** = talk → page-aware answer → highlight.
 
-We add, in the same two days:
-- interruption with cancel-and-recover, adaptive barge-in and client ducking;
+We add:
+
+- interruption with cancel-and-recover, Bolna engine tuning and client ducking;
 - safety/redaction and honest "not found";
 - 2–3 verified flows backed by a polite offline crawl and hand-checked flow cards;
-- language chip with a capability matrix and honest text-only degradation;
+- language chip with a provider capability matrix and honest text-only degradation;
+- immediate acknowledgement plus verified answer from the two-tier LLM design;
 - per-turn telemetry, dev overlay and a recorded eval set;
 - mock portal + backup video.
 
-We explicitly **do not** add: auto-fill, OTP/CAPTCHA solving, mobile, 22-language voice quality, Chrome Web Store publishing, screenshot grounding.
+We explicitly **do not** add: auto-fill, OTP/CAPTCHA solving, mobile, 22-language voice quality, Chrome Web Store publishing, screenshot grounding, self-hosted Bolna/Python.
 
-## 1. Pre-work (30 minutes, before M0)
+## 1. Pre-work (before Step 1)
 
 - [ ] Paste Round 2 problem statement and judging criteria into `README.md §0`.
-- [ ] Read the exact cut-off **time** in the hackathon dashboard.
-- [ ] Pick 2 demo portals (plus one backup) and write their URLs here: `<portal A>`, `<portal B>`, `<backup>`.
-- [ ] Create/free-tier accounts: LiveKit Cloud, Sarvam, chosen LLM provider. Record remaining credits.
-- [ ] Confirm the two demo flow names and write them here: `<flow 1>`, `<flow 2>`, `<flow 3>`.
-- [ ] Create the monorepo: pnpm workspaces + Turborepo, strict TypeScript, `apps/extension`, `apps/web`, `apps/agent`, `packages/shared`, `packages/crawler`, `packages/evals`.
+- [ ] Read the exact cut-off **time** in the hackathon dashboard if one applies.
+- [ ] Pick 2 demo portals (plus one backup): `<portal A>`, `<portal B>`, `<backup>`.
+- [ ] Create/verify accounts: **Bolna** (with Web Call access), **Sarvam**, **Soniox or Bolna's multilingual transcriber**, chosen front LLM and strong reasoner provider. Record credits/limits.
+- [ ] Confirm the demo flows: `<flow 1>`, `<flow 2>`, `<flow 3>`.
+- [ ] Confirm the Web Call SDK version available to the account; the older `/docs/sdks/web-call` path mentions v3.0.0 beta, the newer developer-resources path says v3.0.1 `[unverified]`.
+- [ ] Create the monorepo: pnpm workspaces + Turborepo, strict TypeScript, `apps/extension`, `apps/web`, `packages/shared`, `packages/agent-config`, `packages/crawler`, `packages/evals`. **No `apps/agent` runtime.**
 
-## 2. Milestones
+## 2. Milestones mapped to `steps.md`
 
-| # | Hours | Build | Acceptance test |
-|---|---:|---|---|
-| **M0 Skeleton** | 2 | Next.js app with `/api/token` signing short-lived LiveKit JWTs; extension manifest + side panel boots; Node agent worker connects to the room | Panel shows "Disha connected"; no secret in extension bundle; room token expires |
-| **M1 Page tools** | 3 | Content script snapshot builder, redaction classifier, zod RPC schemas, `page.snapshot/highlight/scrollIntoView/describe`, Shadow DOM overlay | Highlight the right button on the mock portal and one real portal; a password/OTP/Aadhaar field produces no value in any payload |
-| **M2 Voice loop** | 4 | Mic → LiveKit → Sarvam `codemix` STT → LLM with page tools → `bulbul:v3` TTS; grey/final captions | Say the Hindi task; correct element highlighted; spoken instruction matches `01-product-spec.md` conversation rules |
-| **M3 Turn-taking** | 3 | TurnDetector + local fallback, dynamic endpointing, adaptive interruption, cancel in-flight turn, client ducking | Interrupt mid-sentence ≥8/10 on laptop speakers; speech stops <1 s; no stale audio after stop |
-| **M4 Safety & honesty** | 2 | Sensitive-field script, "not found" + one clarifying question, language chip, type-instead fallback | Sensitive step says "fill this yourself"; unknown button yields honest not-found, not a guess |
-| **M5 Offline crawl** | 3 | Crawlee + Playwright crawler, robots/sitemap, 2 portals, flow-card schema, Next.js dashboard list, `/api/flows` | A hand-approved flow card drives step 1; crawl log records robots rules, rate and timestamp |
-| **M6 Reliability hardening** | 3 | STT/TTS/LLM FallbackAdapters, RPC timeouts, reconnect/rejoin, state machine, dev metrics overlay | Kill STT provider mid-session → next turn speaks via fallback; disconnect network → panel reconnects; overlay shows stage timings |
-| **M7 Languages** | 2 | Capability matrix in `packages/shared`, auto-detect chip lock, Hindi/English/Hinglish deep test, 2 smoke languages, captions-only policy | Detected language locks chip; a TTS-unsupported language produces text + disclosure, never a wrong voice |
-| **M8 Evals** | 3 | Recorded audio set, WER/CER spot checks, 10 rehearsals, text simulations, latency table | Flows ≥9/10; barge-in ≥8/10; p50 ≤1.4 s recorded in `09-reliability-and-evals.md` |
-| **M9 Demo polish** | 3 | Mock portal fallback, backup video for each beat, pitch line, judge Q&A from `README.md §7` | Two-minute script runs end to end with no live-site dependency |
-| **M10 Submission + docs** | 2 | Zip, install steps, video, final doc consistency pass | Submission pack complete; all claims match `README.md §8` |
-| **Buffer** | 3 | Fix only the worst observed failure; no new features | Re-run M8 acceptance |
+| Milestone | Steps | Build | Acceptance test |
+|---|---|---|---|
+| **M0 Foundations** | 1–3 | Workspace, shared zod contracts, language matrix, typed Bolna config generator | Root typecheck/lint/test pass; generated config validates; no secret in extension bundle |
+| **M1 Page layer** | 4–5 | Content script snapshot + redaction, signature detection, Shadow DOM overlay, scroll/tooltip | Correct highlight on mock portal and one real portal; zero sensitive values in payloads |
+| **M2 Extension shell** | 6 | MV3 right-docked panel, background worker, states, consent, type-instead fallback | Unpacked extension loads; panel opens; states render; no console errors |
+| **M3 Backend + bridge** | 7–8 | `/api/bolna-session`, WS hub keyed by `disha_session_id`, `turnId`, reconnect, timeouts | Two-panel routing test; stale `turnId` ignored; disconnect/reconnect works |
+| **M4 Reasoning + functions** | 9–10 | `/api/page-plan` strong reasoner, Bolna custom functions with `pre_call_message` | Found / not-found / drift fixtures pass; each function returns through the bridge |
+| **M5 Voice loop** | 11 | `@bolna/web-call` client, event → UI state mapping, clean call end | Real short call; mic permission; state transitions observed; call ends cleanly |
+| **M6 Captions decision** | 12 | Transcript event investigation or approved reduced-caption path | Live caption observed **or** reduced captions explicitly approved; F2 status updated honestly |
+| **M7 Interruption + languages** | 13–14 | Ducking, stale-turn cancel, endpointing tuning, provider bake-off | ≥8/10 clean stops on laptop speakers; provider matrix updated from samples |
+| **M8 Grounding + reliability** | 15–16 | Crawler/flow cards, per-turn trace, dev overlay, recorded eval set | ≥9/10 flow completion; p50/p95 recorded; redaction log scan clean |
+| **M9 Safety + demo** | 17–18 | Adversarial safety script, disclosures, mock portal, backup video, judge Q&A | Cold-start demo twice with no live-site dependency; all claims evidenced |
 
-Total: ~32 focused hours + 3 h buffer. Two working days at ~16–17 focused hours each is tight but possible if scope is held.
+Do not begin a milestone until the previous step is approved in `steps.md`.
 
-## 3. After each milestone (AI coding tool loop)
+## 3. AI coding tool loop
+
+Replace the old "one milestone at a time" prompt with the one in `README.md §6`, which says:
 
 ```text
-Implement only this milestone. Use TypeScript for everything.
-Follow README.md §4 decisions, 03 for the extension/RPC, 02 and 09 for voice logic,
-08 for crawling. No secrets in the extension. Do not add features outside the milestone.
-When done: commit, then give me exactly three manual test steps and the expected result.
-Stop and wait for my "go" before the next milestone.
+Work through steps.md ONE STEP AT A TIME...
+I analyze, implement, validate with real commands/tests, report evidence,
+then wait for "approved". If validation cannot be run, mark BLOCKED.
 ```
 
-Manual test format example (M1):
+The three-line manual test format is still useful after a step is approved:
+
 1. Load the extension and open a portal → side panel opens on the right.
 2. Say/hit "highlight the status link" → orange ring appears on the correct link.
 3. Focus an OTP field and request a snapshot → no field value appears in the panel, logs or network payload.
 
-## 4. Cut list (apply in this order if behind)
+## 4. Degradation order if a capability is unavailable
 
-1. Bulbul v4 Flash / custom TTS adapter → stay on `bulbul:v3`.
-2. Third portal → keep two.
-3. Dashboard polish → JSON flow cards edited by hand.
-4. Multi-language smoke → captions-only disclosure for everything except Hindi/English/Hinglish.
-5. Adaptive interruption → VAD-only with push-to-talk button.
-6. Text simulations → recorded rehearsals only.
+This is no longer a clock-driven cut list; it is the order in which we honestly reduce scope when a provider or browser capability fails.
 
-**Never cut:** redaction, honest not-found, cancel-on-interruption, mock portal, backup video, token signing outside the extension.
+1. Missing Web Call transcript event → reduced-captions disclosure (requires approval).
+2. Bulbul v4 Flash unavailable → Bulbul v3; Malayalam/Odia stay on v3.
+3. Third portal unavailable → two portals.
+4. Dashboard polish unavailable → JSON flow cards edited by hand.
+5. Multi-language voice unavailable → captions-only for everything except Hindi/English/Hinglish.
+6. Semantic endpointing unavailable → Bolna engine endpointing 400–500 ms; push-to-talk if needed.
+7. Recorded evals unavailable for a provider → do not claim that provider.
 
-## 5. Submission pack (M10 checklist)
+**Never cut:** redaction, honest not-found, cancel-on-interruption, mock portal, backup video, server-side session minting, typed config/validation.
+
+## 5. Submission pack
 
 - [ ] Extension zip built from a clean `pnpm build` (no dev keys, no `.env`).
 - [ ] README with 5-line install: unzip → `chrome://extensions` → developer mode → load unpacked → pin icon.
-- [ ] 2-minute demo video, plus per-beat backup clips listed in `01-product-spec.md §10`.
-- [ ] Repo link with `docs/` folder included and commit history per milestone.
+- [ ] 2-minute demo video plus per-beat backup clips from `01-product-spec.md §10`.
+- [ ] Repo link with `Docs/` included and commit history per approved step.
 - [ ] One-page note: problem statement answered, judging criteria mapped to evidence, known limits stated plainly.
-- [ ] Screenshots of the panel, the highlight, the language chip, and the crawl dashboard.
+- [ ] Screenshots of panel, highlight, language chip, crawl dashboard, dev latency overlay.
+- [ ] Explicit note on captions status and on "TypeScript in our repo, hosted Bolna runtime, no Python source".
 
 ## 6. Scope guardrails for the AI agent
 
-- Ask before adding any feature not in the milestone table.
-- Never change the safety rules in `03 §7` or the claim list in `README.md §8` without explicit approval.
-- If a provider's API differs from the documented shape, stop and report the mismatch rather than inventing an API.
-- Prefer an honest failure over a confident guess — especially for element selection.
+- Ask before adding any feature not in `steps.md`.
+- Never change safety rules in `03 §7` or claims in `README.md §8` without explicit approval.
+- If Bolna's actual API/config differs from the documented shape, stop and report the mismatch; do not invent fields.
+- Prefer an honest failure over a confident guess, especially for element selection.

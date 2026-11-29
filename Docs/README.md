@@ -1,11 +1,11 @@
 # Disha — a voice-first, multilingual guide for Indian government websites
 
 > Working title. Prepared 28 Nov 2026 for the Scaler × Wispr Flow hackathon (*India Runs on Voice*), Round 2.
-> **Revised 28 Nov 2026 for the agreed build stack: TypeScript everywhere, Next.js backend, Chrome side panel, live + offline crawling.** Research behind the revision is in `07-sources.md`.
+> **Revised 29 Nov 2026 for the Bolna-based build: TypeScript in our code, hosted Bolna voice runtime, Next.js backend, Chrome side panel, live + offline crawling.** Earlier LiveKit design was replaced after researching Bolna's Web Call SDK and Indic providers. Research is in `07-sources.md`; execution protocol is in `steps.md`.
 > Written to be read by you **and** by an AI coding tool (Codex / Cursor / Claude Code).
 >
 > Tags used in these notes:
-> **[verified]** = read in official docs or on the official hackathon page on 28 Nov 2026.
+> **[verified]** = read in official docs or on the official hackathon page on 28–29 Nov 2026.
 > **[judgement]** = my engineering opinion, so test it.
 > **[unverified]** = I could not confirm it. Check before relying on it.
 > Where an official source and a secondary source disagree, the discrepancy is spelled out rather than hidden.
@@ -14,7 +14,7 @@
 
 ## 0. Two checks before you write any code
 
-**1. Deadline.** The official hackathon page lists Round 2 like this: problem statement live **27 Nov**, build submission **29 Nov**, shortlist **2 Dec**, finale on campus **13 Dec** [verified]. A cached copy of the same page showed 30 Nov, and the press coverage says 29 Nov. We are planning against the **29 Nov cut-off — roughly two days from this revision**. Open your dashboard now and read the exact cut-off *time*. `06-build-plan.md` has the ~32-hour milestone plan plus a cut list. This is deliberately **more than a bare MVP** (interruption, safety, crawl grounding, telemetry, honest fallbacks), but it does not try to ship auto-fill, 22-language demo quality or a published extension.
+**1. Deadline — historical context only.** The official hackathon page lists Round 2 like this: problem statement live **27 Nov**, build submission **29 Nov**, shortlist **2 Dec**, finale on campus **13 Dec** [verified]. A cached copy showed 30 Nov and press coverage says 29 Nov. The exact cut-off time is still behind your dashboard and must be pasted below. **Current instruction: time is not the constraint.** Do not compress or cut steps to satisfy the old two-day framing; `steps.md` controls the order and `06-build-plan.md §4` is now a degradation order for real capability failures, not a clock-driven cut list. Scope is still **more than a bare MVP** (interruption, safety, crawl grounding, telemetry, honest fallbacks), but it does not try to ship auto-fill, 22-language demo quality or a published extension.
 
 **2. Problem statement and judging criteria.** In Round 2 *everyone gets the same problem statement*, and the judging criteria are published inside the round details [verified]. Both sit behind your login, so I could not read them. Paste them here and check that your demo story answers them:
 
@@ -51,7 +51,7 @@ Hard rules:
 
 ---
 
-## 2. Verdict: can this be built in the time you have?
+## 2. Verdict: is the scope realistic?
 
 **A focused prototype: yes. A general "works on every government site" agent: no.**
 
@@ -62,45 +62,51 @@ What is realistic, and enough to impress:
 - You can interrupt it mid-sentence and it recovers.
 - It walks **one to three pre-tested flows** end to end, and gives honest "not found" answers everywhere else.
 
-What is *not* realistic in this window (cut it, call it roadmap):
+What is *not* in the current demo scope (call it roadmap):
 
 - Auto-filling forms, solving captchas, handling OTP or Aadhaar steps. This is also undesirable (see `05`).
 - A mobile app or mobile browser. Chrome extensions do not run on mobile Chrome.
 - 22 languages at demo quality. Speech recognition covers them, but speech *output* voices cover fewer (see `04`).
 - Chrome Web Store publishing. Review takes time. Ship a zip, install steps and a demo video.
 
-Confidence [judgement]: the core loop (talk → page-aware answer → highlight) can work in about 24 focused build hours **if** you reuse your LiveKit experience and keep to the scope above. Confidence is low if you add auto-clicking, many sites or many languages.
+Confidence [judgement]: the core loop (talk → page-aware answer → highlight) can work with focused effort **if** we use hosted Bolna for the voice runtime and keep our own source TypeScript. Confidence is low if we add auto-clicking, many sites or many languages.
 
-**Language scope, made explicit.** Speech *input* can cover all 22 Indian languages plus English through Sarvam Saaras; speech *output* covers roughly 10–11 languages through Bulbul voices [verified — `04-indic-stack-and-providers.md`]. So the two-day build deep-tests Hindi, English and Hinglish, smoke-tests two or three more languages, and degrades the rest to honest text-only guidance. "All 22 eventually" is the product direction, not a demo claim.
+**Language scope, made explicit.** Bolna lets us mix providers per language: **Soniox** for native code-switching in Hindi/English/Hinglish, **Sarvam `saaras:v4`** for its 12 supported Indic languages plus keyterms, and other Bolna transcribers for the rest. Speech *output* covers roughly 10–11 languages through Bulbul voices [verified — `04-indic-stack-and-providers.md`]. So the build deep-tests Hindi, English and Hinglish, smoke-tests two or three more languages, and degrades the rest to honest text-only guidance. "All 22 eventually" is the product direction, not a demo claim.
+
+**Code-language note.** We use **hosted Bolna, not self-hosted Bolna core**, so **no Python enters our codebase**. Our extension, backend, bridge, typed agent config and background reasoner are all TypeScript. The voice engine itself is a hosted runtime configured by typed JSON we generate from TS — not a TypeScript source file we own. This distinction is deliberate and should be stated to judges.
 
 ---
 
 ## 3. Architecture at a glance
 
 ```
-  Citizen's Chrome                                       Cloud
- ┌─────────────────────────────────┐          ┌──────────────────────────────┐
- │ Any government website          │          │ LiveKit Cloud (WebRTC)       │
- │   ▲ highlight / scroll / read   │          │   ▲ mic audio   ▲ RPC calls  │
- │ Content script  (eyes + hands)  │          │   │             │            │
- │   ▲ chrome.runtime messages     │          │ Agent worker (Node.js + TS)  │
- │ Side panel  (voice + UI)  ──────┼─WebRTC──▶│   Sarvam STT  (Saaras v3)    │
- │   mic, captions, language chip  │          │   LLM (tool calling)         │
- └─────────────────────────────────┘          │   Sarvam TTS  (Bulbul)       │
-                                              └──────────────────────────────┘
-  Next.js backend: signs LiveKit JWTs, serves flow cards, triggers crawls,
-  hosts the dashboard and mock portal. No secret lives in the extension.
-  Crawler (TypeScript): polite robots/sitemap crawl → element maps + flow cards.
-  Everything above the browser is TypeScript; see 03 and 08 for internals.
+  Citizen's Chrome                                      Hosted / backend
+ ┌────────────────────────────────┐        ┌───────────────────────────────────┐
+ │ Any government website         │        │ Bolna hosted voice runtime        │
+ │  Content script (eyes + hands) │        │  Web Call audio  ◄──► side panel  │
+ │  - redacted element map        │        │  Fast/front LLM (only voice out)  │
+ │  - highlight / scroll / tip    │◄──WS───│  Strong reasoner runs in Next.js  │
+ │ Side panel (@bolna/web-call)   │        │  Custom functions → Next.js APIs  │
+ │  mic, orb, captions, language  │        └───────────────┬───────────────────┘
+ └───────────────┬────────────────┘                        │ HTTPS
+                 │ HTTPS                     ┌─────────────▼───────────────────┐
+        ┌────────▼─────────────┐              │ Next.js App Router (TypeScript) │
+        │ /api/bolna-session   │◄─────────────│ - page-tool bridge + WS hub     │
+        │ /api/page/*          │              │ - /api/page-plan strong reasoner│
+        │ /api/page-plan       │              │ - flows, crawl, dashboard, mock │
+        └──────────────────────┘              └─────────────────────────────────┘
+  TypeScript in our repo; no Python. Provider keys stay server-side. Flow cards
+  from the offline crawler are hints; the live snapshot is the source of truth.
 ```
 
 How one turn flows:
 
-1. The user speaks. The side panel streams mic audio to LiveKit.
-2. The agent's STT turns speech into text (partial text arrives while the user is still speaking).
-3. The LLM decides what to do and calls **page tools** (`page.snapshot`, `page.highlight`, ...). Each tool is a LiveKit RPC (≤15 KiB) from the agent to the side panel, which forwards it to the content script. Hand-verified **flow cards** from the offline crawler are hints; the live snapshot is always the source of truth.
-4. The reply text is sent to TTS and streamed back as audio, while the page shows the highlight.
-5. If the user speaks while Disha is talking, adaptive interruption + VAD stop speech at once, cancel the in-flight turn, re-read the page and start the new turn.
+1. The user speaks. `@bolna/web-call` sends mic audio to the hosted Bolna agent over WebRTC.
+2. Bolna transcribes with **Soniox** for Hindi/English/Hinglish, or Sarvam/another provider for other languages.
+3. Bolna's fast/front LLM calls a custom function such as `page_plan` or `page_snapshot`. The function is an HTTP call to **Next.js**, which relays it over a WebSocket to the side panel and then to the content script.
+4. The **strong reasoner** in Next.js reads the redacted live snapshot plus approved flow cards and returns zod-validated step JSON: `{ targetId, confidence, evidence, sayHi, sayEn }`. Low confidence → honest "not found".
+5. The fast/front LLM speaks only that verified result; the page shows the highlight. `pre_call_message` provides a sub-300 ms acknowledgement while reasoning runs.
+6. If the user interrupts, Bolna's engine/VAD stops playback; the client ducks audio locally, invalidates the old turn ID, re-reads the snapshot and starts the new turn.
 
 ---
 
@@ -108,17 +114,18 @@ How one turn flows:
 
 | Decision | Choice | Why | Fallback |
 |---|---|---|---|
-| Language | **TypeScript everywhere** | Extension, Next.js backend and the agent worker share types, RPC contracts and the language matrix. Reuses your LiveKit mental model without a second language. | None — this is a locked decision |
-| Form factor | Chrome MV3 extension: **right-side panel + content script** | Works on any site without cooperation; the panel survives the reloads government sites do constantly. Chrome docks the side panel on the right [verified]. | A script embedded in a hosted mock portal for judges; a left-side floating widget is roadmap |
-| Backend | **Next.js App Router** | Token signing, flow-card API, crawl triggers, dashboard and mock portal in one deployable app. No secret in the extension. | A small Express service |
-| Voice framework | **LiveKit Agents for Node.js** (`@livekit/agents`) | VAD, turn-taking, interruption, FallbackAdapter, RPC tool forwarding and metrics are built in; supports plugins for Sarvam and Silero [verified] | Gemini Live API called straight from the side panel (roadmap) |
-| Speech to text | **Sarvam plugin STT, `saaras:v3`, `mode: 'codemix'`, `languageCode: 'unknown'`** | 22 Indic languages + English, auto-detect with confidence, Roman/Hinglish output; Node plugin is the only TS path [verified]. `saaras:v4` and realtime STT are Python-only. | LiveKit Inference STT via FallbackAdapter → text-only mode |
-| Text to speech | **Sarvam Bulbul `bulbul:v3` set explicitly** (Node default is v2) | Indian voices, streaming; supported by the Node plugin [verified]. Bulbul v4 Flash is cheaper but not in the Node plugin yet. | Browser speech synthesis, or honest captions-only with disclosure |
-| Turn-taking | **TurnDetector (`v1` + local `v1-mini` fallback) + Silero VAD; adaptive interruption** | Multimodal end-of-turn beats silence-only; per-language thresholds and local fallback cover weak languages; adaptive interruption separates "रुको" from "uh-huh" [verified]. `"stt"` mode is for Deepgram Flux class EOT providers, not Sarvam legacy. | `turnDetection: 'vad'` for uncovered languages; push-to-talk as last resort |
-| Page understanding | Compact **element map + tools**, never a full DOM dump | LiveKit RPC payloads are limited to 15 KiB [verified]; smaller context is faster and hallucinates less | Screenshots (explicitly cut) |
-| Crawling | **Live snapshot + polite offline crawl of 2–3 portals** | Live DOM handles logged-in state and drift; offline crawl builds hand-verified flow cards and site maps [judgement]. Flow cards are hints, never authority. | Hand-written flow cards + mock portal if crawling is blocked |
-| Reliability | FallbackAdapter, timeouts, state machine, per-turn metrics, Agent Simulations | Reliability is prioritised over features; see `09-reliability-and-evals.md` | Captions-only mode with an honest apology |
-| Language policy | 22 on **input**, ~10–11 on **output**, text-only elsewhere | ASR coverage exceeds TTS coverage [verified]. Never claim 22 at demo quality. | Nearest available voice with an explicit disclosure |
+| Code language | **TypeScript in our repo; no Python** | Extension, Next.js, typed config and reasoner share schemas. Hosted Bolna means we never self-host its Python core. | None — locked |
+| Voice runtime | **Hosted Bolna agent** + `@bolna/web-call` v3 in the side panel | Browser WebRTC audio with AEC/NS/AGC, TURN, ephemeral single-use sessions; strong multilingual provider choice [verified 29 Nov 2026]. No agent worker in our repo. | Recorded demo / Gemini Live API (roadmap) |
+| Backend | **Next.js App Router** | `/api/bolna-session` mints sessions, `/api/page/*` are Bolna custom-function targets, WS hub relays to the panel, plus flows, crawl, dashboard and mock portal. No secret in the extension. | A small Express service |
+| Speech to text | **Soniox multilingual** for Hindi/English/Hinglish; **Sarvam `saaras:v4`** for its 12 Indic languages + keyterms | Soniox has native code-switching and per-token language ID; Sarvam v4 is the strongest Indi-focused option on Bolna [verified 29 Nov 2026]. | Other Bolna transcribers per language → text-only |
+| Text to speech | **Sarvam Bulbul v4 Flash / v3** inside Bolna | Indian voices, streaming; use v3 for Malayalam/Odia [verified 29 Nov 2026]. | Another Bolna TTS provider → captions-only with disclosure |
+| Turn-taking | **Bolna engine settings**: VAD, endpointing, interruption handling; client-side ducking in panel | Bolna handles turn detection in its runtime; we tune and measure rather than reimplement [verified]. | Push-to-talk button |
+| Two-tier reasoning | **Fast/front LLM speaks; strong reasoner in Next.js returns zod JSON** | Fast acknowledgement via `pre_call_message`, verified step from strong model. Only one TTS owner avoids races [judgement]. | Single LLM with longer replies |
+| Page understanding | Compact **redacted element map** over HTTP/WS bridge, never raw DOM | Smaller context is faster and hallucinates less. The bridge is our own TS code. | Screenshots (explicitly cut) |
+| Crawling | **Live snapshot + polite offline crawl of 2–3 portals** | Live DOM handles logged-in state and drift; offline crawl builds hand-verified flow cards. Cards are hints, never authority. | Hand-written flow cards + mock portal if crawling is blocked |
+| Reliability | Timeouts, turn IDs, reconnect, state machine, custom metrics, recorded evals | Reliability prioritised over features; see `09-reliability-and-evals.md`. | Captions-only mode with an honest apology |
+| Captions | **Gap to solve:** Web Call SDK has no transcript event | SDK exposes state, media permission, call start/end, error and volume only [verified]. Need a separate caption path or honest reduction. | Audio + highlighted tooltip only, disclosed |
+| Language policy | Provider mix on **input**, ~10–11 on **output**, text-only elsewhere | ASR coverage exceeds TTS coverage. Never claim 22 at demo quality. | Nearest available voice with explicit disclosure |
 | Autonomy | Guide-first. Only harmless auto-actions (scroll, open a menu) with confirmation | OTP, captcha and login steps need the human; trust | None |
 | Demo | 2–3 pre-tested flows + a backup video | Live government sites are slow, change layout, and show captchas | Local mock portal |
 
@@ -133,10 +140,11 @@ How one turn flows:
 | `03-extension-and-page-guidance-design.md` | Extension structure, mic permission, page snapshot, tools, highlighting, safety rules | Before touching the extension |
 | `04-indic-stack-and-providers.md` | Language coverage, provider comparison, code-mixing, costs, bake-off plan | Before choosing providers or languages |
 | `05-challenges-and-risks.md` | Everything that can go wrong, with mitigations | Before the demo and when stuck |
-| `06-build-plan.md` | ~32-hour, two-day milestone plan, cut list, submission pack, kickoff prompt | Right now |
+| `06-build-plan.md` | Ordered milestones mapped to `steps.md`, degradation order, submission pack, scope guardrails | For the full build shape |
 | `07-sources.md` | Links, what each is good for, and what I could not verify | When you need to check a claim |
 | `08-crawling-design.md` | Live page reading + polite offline crawler, flow cards, data model, legal limits | Before touching the crawler or flow cards |
-| `09-reliability-and-evals.md` | State machine, SLOs, fallbacks, observability, tests and rehearsals | Before touching the agent's turn logic |
+| `09-reliability-and-evals.md` | State machine, SLOs, fallbacks, observability, tests and rehearsals | Before touching reliability logic |
+| `steps.md` | Ordered build steps and the analyze → validate → approve protocol | **Before writing any code; one step at a time** |
 
 ---
 
@@ -146,13 +154,14 @@ Put the folder in your repo as `/docs`. Then dictate (with Wispr Flow) or paste:
 
 ```text
 You are helping me build "Disha" for a hackathon with a hard deadline.
-Read README.md and every file in /docs first. Follow 06-build-plan.md one milestone at a time.
-Rules: keep to the scope in README section 2; ask before adding features.
-TypeScript everywhere: Chrome MV3 extension, Next.js backend, Node.js LiveKit agent.
-Follow 08-crawling-design.md for page/crawler work and 09-reliability-and-evals.md for turn logic.
+Read README.md and every file in /docs first, especially steps.md.
+Work through steps.md ONE STEP AT A TIME. Never start the next step without my approval.
+For the current step: analyze it, implement it, then validate it with real commands/tests
+(typecheck, unit/integration tests, browser checks where possible). Report the evidence.
+If validation cannot be run, mark it BLOCKED and ask me; do not claim success.
+Rules: TypeScript only in our repo. Hosted Bolna voice runtime, no Python, no self-hosted core.
 No secrets inside the extension; provider keys stay server-side.
-Commit after each milestone, then give me a 3-line manual test.
-Start with Milestone 0 and stop when its acceptance test passes.
+Commit after each approved step, then give me a short manual test and wait for "approved".
 ```
 
 Keep a short clip or screenshots of you building by voice. The hackathon's whole premise is building by talking [verified], and a similar Wispr hackathon scored "how you used voice to build" as part of judging [verified for that event only; this event's criteria are [unverified]].
@@ -173,9 +182,11 @@ Why it matches the theme: the hackathon's theme is "Build for India. In your lan
 | "Will departments allow this?" | It runs on the user's side, reads the page like a screen reader, and never submits anything. The roadmap offers an official embed. |
 | "Why not an app?" | Prototype speed. Many users reach these portals on a desktop through cyber cafés or service centres [judgement — validate]. A mobile path comes later. |
 | "Who uses it first?" | Operators who help many people with the same portals, and first-time citizens. [judgement] |
-| "Do you claim all 22 languages?" | Speech recognition covers 22; voices cover about 10–11. Where there is no voice, Disha shows the step in text and says so. 22 is the direction, not the demo claim. |
+| "Do you claim all 22 languages?" | We use a provider mix inside Bolna: Soniox for Hindi/English/Hinglish code-switching, Sarvam v4 for the 12 Indic languages it exposes there, others where verified. Voices cover about 10–11. Where there is no voice, Disha shows the step in text and says so. 22 is the direction, not the demo claim. |
 | "Are you scraping government sites?" | We read the page the user is on, like a screen reader. Separately, a polite crawler checks robots.txt and sitemaps for a few public portals to pre-build hand-checked flow cards. No login, CAPTCHA or personal data is collected. See `08-crawling-design.md`. |
-| "What happens when the provider fails?" | STT/TTS/LLM fallbacks, local turn-detection fallback, and an honest captions-only mode. Reliability is designed, not hoped for — see `09-reliability-and-evals.md`. |
+| "What happens when the provider fails?" | Provider switching inside Bolna, bounded bridge timeouts, turn IDs, reconnect, and an honest captions-only mode. Reliability is measured, not hoped for — see `09-reliability-and-evals.md`. |
+| "Why Bolna instead of a TypeScript voice SDK?" | We keep every line of *our* code in TypeScript; Bolna is the hosted runtime, configured by typed JSON we generate. No Python service is in our repo. It also gives us Sarvam v4 and Soniox code-switching without reimplementing telephony/WebRTC. |
+| "Why two LLMs?" | The fast model owns the voice and acknowledges immediately; the stronger model verifies the step against the live page and returns structured evidence. One speaker, no duplicated answers. |
 
 ---
 
@@ -186,5 +197,7 @@ Why it matches the theme: the hackathon's theme is "Build for India. In your lan
 - "Interrupt-able" only after you have tested it on your own mic and speakers (target ≥8/10 in rehearsals).
 - "Guides, never submits." Sensitive fields are never read or sent.
 - "Grounded in the live page" — flow cards from the crawler are hints that are always re-verified against the current page.
+- "Fast acknowledgement" only after the sub-300 ms ack path is measured; never imply the verified answer arrives that fast unless measured.
+- "No Python in our stack" means our repo; Bolna is a hosted runtime we configure from TypeScript.
 
 Overclaiming is the fastest way to lose a live demo.

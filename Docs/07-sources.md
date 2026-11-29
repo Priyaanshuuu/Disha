@@ -1,92 +1,92 @@
 # 07 — Sources, claims and gaps
 
-> Research pass: **28 Nov 2026**. Links were read through web search/fetch on that date; re-check anything marked `[unverified]` before relying on it.
-> Tags match the README: `[verified]` = read on an official docs/product page; `[judgement]` = engineering inference; `[unverified]` = could not confirm.
+> Research pass: **28–29 Nov 2026**. Links were read through web search/fetch on those dates; re-check anything marked `[unverified]` before relying on it.
+> Tags match README: `[verified]` = read on an official docs/product page; `[judgement]` = engineering inference; `[unverified]` = could not confirm.
+> The LiveKit section is kept as **historical context** because the earlier design was replaced; it is not the current stack.
 
-## 1. LiveKit Agents (Node.js / TypeScript)
-
-| Source | Good for | Claim it supports |
-|---|---|---|
-| https://docs.livekit.io/reference/agents-js/ | Core Node.js SDK, plugin list, install | `@livekit/agents` is the TypeScript distribution; voice pipeline and RPC tool forwarding are supported [verified] |
-| https://github.com/livekit/agents-js/blob/main/AGENTS.md | Monorepo layout, internal state machine, plugin inventory | Voice pipeline Audio In → VAD → STT → LLM → TTS → Audio Out; `FallbackAdapter` for STT/TTS/LLM; plugins for sarvam, silero, livekit (EOU), etc. [verified — repo doc] |
-| https://www.npmjs.com/package/@livekit/agents-plugin-sarvam | Package version/licence | `@livekit/agents-plugin-sarvam` 1.10.1+, Apache-2.0, updated 18 Nov 2026 [verified] |
-| https://docs.livekit.io/reference/agents-js/modules/plugins_agents_plugin_sarvam.html | Node plugin parameters | STT `saaras:v3` default, `codemix` mode, 22 languages, `languageCode: 'unknown'`; TTS `bulbul:v2`/`v3`; `streaming: false` option [verified] |
-| https://docs.livekit.io/agents/models/stt/sarvam/ | Realtime vs legacy split | `STTRealtime` is **Python-only**, needs a realtime subscription, uses server VAD, does not reconnect after socket failure; Node has only legacy `STT` [verified] |
-| https://docs.livekit.io/agents/models/tts/sarvam/ | TTS configuration | `bulbul:v3` recommended; set target language explicitly; Node default is v2; speaker `shubh` for v3 [verified] |
-| https://docs.livekit.io/agents/logic/turns/ | Turn modes | TurnDetector is the default recommendation; `"stt"` is for providers with strong built-in EOT (Deepgram Flux, AssemblyAI) [verified] |
-| https://docs.livekit.io/reference/agents/turn-handling-options/ | Endpointing details | Node values are **ms**; dynamic endpointing; 300/2500 ms defaults with detector; per-language `unlikelyThreshold` [verified] |
-| https://docs.livekit.io/agents/logic/turns/turn-detector/ | Detector fallback | Built into SDK (Node ≥1.10.0); `v1` cloud, `v1-mini` local CPU fallback, `localFallback: true` [verified] |
-| https://docs.livekit.io/agents/logic/turns/vad/ | Silero plugin | CPU-only, min silence 0.55 s default, 16 kHz [verified] |
-| https://docs.livekit.io/agents/logic/turns/adaptive-interruption-handling/ | Barge-in vs backchannel | Node ≥1.2.0; enabled by default with LiveKit Cloud creds; self-hosted set `mode: 'adaptive'`; language-agnostic; metrics available [verified] |
-| https://docs.livekit.io/agents/logic/fallback-strategies/ | Failover behaviour | FallbackAdapter works in Node for STT/TTS/LLM; TTS does not switch mid-utterance; availability events fire on the adapter [verified] |
-| https://docs.livekit.io/testing/observability/data/ | Metrics | per-plugin `metrics_collected`, `ChatMessage.metrics` with `e2e_latency`, `llm_node_ttft`, `tts_node_ttfb`, `playback_latency` [verified] |
-| https://docs.livekit.io/testing/simulations/ and https://docs.livekit.io/testing/ | Evals | Text sims on every PR, audio sims nightly, pass rate default 0.75, WER/CER/turn-taking/latency metrics [verified] |
-| https://docs.livekit.io/transport/data/rpc/ | RPC limits | 15 KiB UTF-8 payload, method names ≤64 bytes, default response timeout 10 s, typed errors [verified] |
-| https://docs.livekit.io/agents/logic/tools/forwarding/ | Agent → browser tools | `performRpc` from agent, `registerRpcMethod` in frontend, `ToolError` on failure [verified] |
-
-## 2. Pricing and free tiers
+## 1. Bolna Web Call SDK (current browser transport)
 
 | Source | Good for | Claim it supports |
 |---|---|---|
-| https://livekit.com/pricing | Build plan limits | $0/mo, 1,000 agent minutes, 5 concurrent sessions, 5,000 WebRTC minutes, $2.50 inference credits [verified] |
-| https://docs.livekit.io/deploy/admin/quotas-and-limits/ | Hard-cap behaviour | Free allowances are hard caps; free projects share allowances; 7,500 turn-detection and 40,000 adaptive-interruption requests [verified] |
-| https://docs.livekit.io/transport/self-hosting/ | Self-host alternative | Framework and media server are open source; custom observability via OpenTelemetry [verified] |
-| https://docs.sarvam.ai/api/getting-started/pricing and https://www.sarvam.ai/api-pricing | Sarvam cost | ₹100 signup credits; STT ₹0.49/min; Bulbul v3 ₹3/1k chars; v4 Flash ₹2/1k chars [verified] |
-| https://docs.sarvam.ai/api/getting-started/models | Model coverage | Saaras v4 = 23 languages; Bulbul v3 = 11; v4 Flash = 10 on this page [verified] |
-| https://www.sarvam.ai/blogs/bulbul-v4-flash | v4 Flash performance | <250 ms time-to-first-audio, "11 languages", 83 voices [verified as a blog claim] |
+| https://www.bolna.ai/docs/developer-resources/sdks/web-call | Browser SDK overview | `@bolna/web-call` v3.0.1 provides WebRTC Opus audio, AEC/NS/AGC on by default, TURN included, and render-your-own-UI [verified] |
+| https://www.bolna.ai/docs/developer-resources/sdks/web-call-api | Methods, events, session flow | `start()`, `stop()`, `setMuted()`, `isMuted()`, `getState()`, `getRunId()`; events `state-change`, `media-permission`, `call-start`, `call-end`, `error`, `volume-level` [verified] |
+| https://www.bolna.ai/docs/developer-resources/sdks/web-call-templates | UI templates | Example patterns for browser call UI; no transcript event documented [verified] |
+| https://www.bolna.ai/docs/sdks/web-call | Older path | Shows v3.0.0 beta / available on request; conflicts with the newer v3.0.1 npm path — **verify account access** `[unverified]` |
+| https://www.npmjs.com/package/@bolna/web-call | Package version | v3.0.1 referenced in newer docs [verified; re-check during install] |
 
-**Discrepancy to re-check:** the models page lists 10 v4 Flash languages while the launch blog says 11. We use `bulbul:v3` in the Node plugin, so this does not block the build; do not quote a single number as certain.
+Security fact: the browser never holds a `bn-` Bolna API key. Next.js `/api/bolna-session` mints a short-lived, single-use session (~120 s TTL) [verified]. `userData` is passed through session minting and substituted into the agent prompt/welcome message [verified].
 
-## 3. Sarvam ASR details
+**Caption gap:** no documented in-call transcript/caption event was found in the six Web Call SDK events. Post-call transcripts/recordings are available in the execution record [verified]. This is tracked in `02 §6` and Step 12 of `steps.md`.
+
+## 2. Bolna tools, platform and providers
 
 | Source | Good for | Claim it supports |
 |---|---|---|
-| https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras | Saaras v4 modes and limits | 23 languages, five modes (transcribe, translate, verbatim, translit, codemix), keyterm prompting, auto-detect with probability [verified] |
-| https://www.sarvam.ai/blogs/introducing-saaras-v4 | Quality | LID error 2.9% top-10 / 5.22% all-22; <150 ms time-to-first-token; robust to code mixing/noise [verified as blog claim] |
-| https://docs.sarvam.ai/api/speech-to-text/faq | Practical limits | 30 s cap on REST, WebSocket streaming guidance, 16 kHz mono [verified] |
+| https://www.bolna.ai/docs/agent-setup/tools-tab | Tools configuration | Custom functions can be added to an agent [verified] |
+| https://www.bolna.ai/docs/tool-calling/custom-function-schema | Schema shape | OpenAI-style function schema plus `key: "custom_task"` [verified] |
+| https://www.bolna.ai/docs/tool-calling/custom-function-calls | Runtime behaviour | Bolna calls an HTTP endpoint during the call; usable as our page-tool bridge [verified] |
+| https://www.bolna.ai/docs/platform-concepts.md | Pipeline and engine | STT → LLM → TTS under 600 ms claim; Engine tab controls latency, interruption and hangup; execution record has transcript/recording [verified as platform claim] |
+| https://www.bolna.ai/docs/sarvam-transcriber | Sarvam STT in Bolna | `endpointing`, `vad_threshold`, `vad_prefix_padding_ms`; default endpointing 250 ms; no `mode` field, so `transcribe` mode can return English in native script [verified] |
+| https://www.bolna.ai/docs/sarvam-transcriber | Sarvam language limits | 12 Indian languages through Bolna; other supported Sarvam languages fail agent creation with `400 Provided language: ... is not available for the model: ...` [verified] |
+| https://www.bolna.ai/docs/sarvam-voice | Sarvam TTS in Bolna | Bulbul v4 Flash and v3; Malayalam/Odia use `bulbul:v3` [verified] |
+| https://www.bolna.ai/docs/soniox | Code-switching STT | 60+ languages, native code-switching, per-token language ID, semantic endpoint detection, web calls at 16 kHz [verified] |
 
-Keyterms are v4-only; our Node plugin uses v3, so we compensate in the LLM prompt. This is why `04` includes a bake-off.
+`pre_call_message` on a custom function is the immediate acknowledgement channel used by the two-tier LLM design [verified from custom-function docs; verify exact field in account during Step 3].
 
-## 4. Extension and page reading
+## 3. Sarvam direct API (capability context, not our runtime path)
+
+| Source | Good for | Claim it supports |
+|---|---|---|
+| https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras | Saaras modes | 23 languages, modes including `transcribe`, `translit`, `codemix`; keyterm prompting; auto-detect with probability [verified] |
+| https://www.sarvam.ai/blogs/introducing-saaras-v4 | Quality | LID error 2.9% top-10 / 5.22% all-22; <150 ms time-to-first-token [verified as blog claim] |
+| https://docs.sarvam.ai/api/getting-started/models | Coverage | Saaras v4 = 23 languages; Bulbul v3 = 11; v4 Flash = 10 on this page [verified] |
+| https://www.sarvam.ai/blogs/bulbul-v4-flash | v4 Flash performance | <250 ms time-to-first-audio, "11 languages", 83 voices [verified as blog claim] |
+| https://docs.sarvam.ai/api/getting-started/pricing and https://www.sarvam.ai/api-pricing | Cost | ₹100 signup credits; STT ₹0.49/min; Bulbul v3 ₹3/1k chars; v4 Flash ₹2/1k chars [verified] |
+| https://docs.sarvam.ai/api/speech-to-text/faq | Practical limits | 30 s REST cap, WebSocket streaming guidance, 16 kHz mono [verified] |
+
+Discrepancy: v4 Flash languages are listed as 10 on the models page and 11 in the launch blog. Quote neither as certain. Bolna TTS limits are the ones that govern the build.
+
+## 4. Extension, page reading and crawling
 
 | Source | Good for | Claim it supports |
 |---|---|---|
 | https://playwright.dev/docs/chrome-extensions | MV3 testing | Extensions need persistent context; MV3 workers suspend after ~30 s idle [verified] |
-| https://www.npmjs.com/package/@crxjs/vite-plugin and https://crxjs.dev/concepts/content/ | Build tooling | CRXJS supports Vite 3–8, HMR for side panel and content scripts; content scripts are isolated-JS but **not** CSS-isolated [verified] |
+| https://www.npmjs.com/package/@crxjs/vite-plugin and https://crxjs.dev/concepts/content/ | Build tooling | CRXJS supports Vite 3–8 and HMR for side panel/content scripts; content scripts are isolated-JS but not CSS-isolated [verified] |
 | https://github.com/graybearo/chrome-extension-side-panel | Side panel pattern | `setPanelBehavior`, tab-aware panel, typed messaging [verified — community starter] |
-| https://github.com/MaxwellCohen/visual-screen-reader | AX tree via CDP | `chrome.debugger` + `Accessibility.getFullAXTree` works but shows a banner, conflicts with DevTools, and needs `debugger` permission [verified — community project] |
-| https://www.scrapeless.com/en/blog/accessibility-tree-web-scraping | Token cost of AX trees | Measured example: raw HTML 9,824 tokens, full AX 5,951, role-filtered interactive 742 [verified as a measurement on one page] |
-| https://dev.to/uy2010cctv/how-i-built-a-100-local-first-chrome-mv3-extension-to-convert-any-webpage-into-clean-markdown-lce | Live DOM principle | Walk the live DOM rather than re-fetching the URL; misses hydration/auth otherwise [verified as author's approach] |
+| https://github.com/MaxwellCohen/visual-screen-reader | AX tree via CDP | `chrome.debugger` + `Accessibility.getFullAXTree` works but needs `debugger` permission and shows a banner [verified — community project] |
+| https://www.scrapeless.com/en/blog/accessibility-tree-web-scraping | Token cost | Role-filtered interactive tree is far smaller than raw HTML/AX tree [verified as a one-page measurement] |
+| https://docs.firecrawl.dev/features/crawl | Hosted crawl behaviour | Sitemap include/skip/only, depth limits, robots respected unless overridden [verified] |
+| https://mark1russell7.github.io/crawler/guide/compare/ | Tool comparison | Crawlee is TS, Apache-2.0, supports `respectRobotsTxtFile` [verified as comparison compiled from project docs] |
+| https://kgi.georgetown.edu/wp-content/uploads/2026/11/Automated-Web-Content-Access-A-Technical-Primer-Final.pdf | RFC 9309 context | robots.txt is a published request, not access authorization [verified] |
 
-Chrome side panels dock on the right [verified from Chrome extension docs / community starters]. A left-side in-page widget would be a separate overlay and is roadmap.
+We choose **Crawlee + Playwright in TypeScript** for the offline hint crawl, and live DOM reading for truth.
 
-## 5. Crawling
+## 5. Earlier LiveKit research (historical only)
 
-| Source | Good for | Claim it supports |
-|---|---|---|
-| https://docs.firecrawl.dev/features/crawl | Hosted crawl behaviour | Sitemap include/skip/only, depth limits, robots respected unless Enterprise override [verified] |
-| https://mark1russell7.github.io/crawler/guide/compare/ | Tool comparison | Crawlee (TS, Apache-2.0, `respectRobotsTxtFile`), Crawl4AI robots off by default, Firecrawl AGPL self-host [verified as a comparison compiled from project docs] |
-| https://kgi.georgetown.edu/wp-content/uploads/2026/11/Automated-Web-Content-Access-A-Technical-Primer-Final.pdf | RFC 9309 context | robots.txt is a published request, not access authorization; standardised in 2022 [verified] |
-| https://blog.gcrawlai.com/check-if-website-allows-scraping-robots-txt/ | Politeness workflow | Check access controls, ToS, official API, personal data, copyright; honour 429 and `Retry-After` [verified as guidance] |
-| https://spider.cloud/blog/is-web-scraping-legal-robots-txt-survey/ | Risk context | Survey of robots.txt among top domains; many name AI crawlers or disallow [verified as a survey, not legal advice] |
+These sources supported the **superseded** LiveKit Agents Node.js design. They are retained so the decision trail is honest and so we can compare trade-offs if Bolna Web Call access fails.
 
-We choose **Crawlee + Playwright in TypeScript** because it is free, in-stack, and can be configured to respect robots.txt. No legal conclusion is drawn from robots.txt alone.
+| Source | What it established |
+|---|---|
+| https://docs.livekit.io/reference/agents-js/ | `@livekit/agents` TypeScript SDK and RPC tool forwarding [verified] |
+| https://github.com/livekit/agents-js/blob/main/AGENTS.md | Audio In → VAD → STT → LLM → TTS pipeline; `FallbackAdapter`; plugins [verified — repo doc] |
+| https://docs.livekit.io/reference/agents-js/modules/plugins_agents_plugin_sarvam.html | Node plugin uses `saaras:v3` with `codemix`; TTS `bulbul:v2`/`v3` [verified] |
+| https://docs.livekit.io/agents/models/stt/sarvam/ | Realtime STT is Python-only; Node has legacy STT [verified] |
+| https://docs.livekit.io/agents/logic/turns/ | TurnDetector, `stt` EOT mode for strong-EOT providers [verified] |
+| https://docs.livekit.io/agents/logic/turns/adaptive-interruption-handling/ | Adaptive barge-in vs backchannel [verified] |
+| https://docs.livekit.io/testing/observability/data/ | `ChatMessage.metrics` with `e2e_latency`, TTFT, TTFB [verified] |
+| https://docs.livekit.io/transport/data/rpc/ | 15 KiB RPC payload limit; default 10 s timeout [verified] |
+| https://livekit.com/pricing | Build plan free caps [verified at the time] |
 
-## 6. Open-source voice alternatives (researched, not chosen for the 2-day build)
+Why replaced: Bolna gives a browser Web Call SDK, strong Indic provider mix and config-driven runtime while keeping **our** source TypeScript. The costs are a custom page-tool bridge, no live transcript event and less fine-grained built-in metrics. See `steps.md` Step 12 and `09-reliability-and-evals.md`.
 
-- https://github.com/katipally/openlive — local Whisper/Kokoro/Silero pipeline with barge-in; demonstrates a no-cloud path [verified — repo README].
-- https://github.com/mrigankad/Sakura-Voice — Indian-language modular voice agent with Sarvam or offline mode [verified — repo README].
-- https://github.com/HemantBK/AI-Voice-Assistant — fully OSS pipeline with built-in eval harness; Hindi WER caveats are documented there [verified — repo README].
-- https://github.com/euron-sde-team/euron-open-voice-os — self-hosted Pipecat + Next.js dashboard, WER benchmarks showing local Whisper Hindi/Marathi is weak [verified — repo README].
+## 6. What I could not verify
 
-**Judgement:** these are good post-hackathon options, but local Indic STT quality and ops cost make them the wrong primary for two days.
-
-## 7. What I could not verify
-
-- **Exact Round 2 cut-off time, problem statement and judging criteria** — behind the hackathon login. Must be pasted into `README.md §0`.
-- **Whether this event scores "how you used voice to build"** — only verified for a different Wispr hackathon.
-- **Free-tier LLM rate limits** for the chosen provider — check on signup.
-- **LiveKit TurnDetector quality per Indic language** — the old "Hindi only" claim in the original README could not be confirmed; per-language thresholds + VAD fallback are a conservative design, not a measured result.
-- **Exact `turnHandling.interruption` field shape in the installed SDK version** — docs describe the mode but the Node snippet was partial. Verify against the installed package before writing session config.
-- **Bulbul v4 Flash language count** — 10 vs 11 discrepancy noted above.
-- **Whether any chosen demo portal's ToS permits automated crawling** — check manually for each portal before M5; use hand-written cards if unclear.
+- **Exact Round 2 cut-off time, problem statement and judging criteria** — behind the hackathon login.
+- **Whether this event scores "how you used voice to build"** — verified only for a different Wispr hackathon.
+- **Bolna Web Call account access and exact installed SDK version** — older docs path conflicts with newer one.
+- **Exact list of the 12 Sarvam languages available through Bolna** — must be recorded before Step 14.
+- **Whether Bolna support can expose a live transcript/data event for web calls** — Step 12.
+- **Exact generated config field names for transcriber, engine, `pre_call_message` and custom functions** — verify in account/API before Step 3.
+- **Bolna/Soniox passthrough pricing and rate limits** — check before the bake-off.
+- **Bulbul v4 Flash language count** — 10 vs 11 discrepancy.
+- **Whether chosen demo portals' ToS permit automated crawling** — check manually before Step 15; hand-written cards if unclear.

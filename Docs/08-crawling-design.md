@@ -1,6 +1,6 @@
 # 08 — Crawling design: live page reading + polite offline crawl
 
-> Added 28 Nov 2026. `[verified]` = checked in official docs on 28 Nov 2026; `[judgement]` = engineering opinion; `[unverified]` = confirm before relying on it.
+> Added 28 Nov 2026, revised 29 Nov 2026 for the Bolna architecture. `[verified]` = checked in official docs on 28–29 Nov 2026; `[judgement]` = engineering opinion; `[unverified]` = confirm before relying on it.
 > This document answers "how does the crawling of the agent work?" There are **two different mechanisms**, and conflating them is the main design mistake to avoid.
 
 ## 1. Two layers, two jobs
@@ -10,7 +10,7 @@
 | **A. Live page reading** | Content script in the user's tab | Every turn | **Source of truth** | See exactly what the user sees now, including logged-in state and client-rendered UI |
 | **B. Offline polite crawl** | Next.js API + Crawlee/Playwright worker | Manually triggered / scheduled | **Hint only** | Pre-build site maps, element maps and hand-verified flow cards for 2–3 demo portals |
 
-The agent may use a flow card to know *what to look for*, but it must confirm the target against a fresh `page.snapshot` before highlighting. If the card and the live page disagree, the live page wins.
+The strong reasoner may use a flow card to know *what to look for*, but it must confirm the target against a fresh `page.snapshot` before returning a `targetId`. If the card and the live page disagree, the live page wins.
 
 Why both [judgement]:
 - A crawler without a logged-in session cannot see most citizen-facing after-login steps.
@@ -76,7 +76,7 @@ type CrawledPage = {
   headings: string[];
   forms: [{ name, fieldCount, sensitiveFieldCount, submitLabel }];
   links: string[];             // for site map
-  screenshotHash?: string;     // no image stored in the two-day build
+  screenshotHash?: string;     // no image stored; screenshots are explicitly out of scope
   diff: 'new' | 'changed' | 'unchanged';
 };
 ```
@@ -113,7 +113,7 @@ Rules:
 - `match` is semantic (role + label + nearby text); `selectorHints` are only a tiebreaker. A stale selector must not break a step.
 - Each card records the crawl timestamp and source URLs. If the live signature differs from `expectedNextSignature`, log a drift event and fall back to free-form live search.
 - Sensitive steps are flagged; the agent says "fill this yourself" and does not read or write them.
-- For the two-day build: **2–3 cards**, hand-checked end to end. More cards are P1.
+- For the demo build: **2–3 cards**, hand-checked end to end. More cards are P1.
 
 ### 3.4 Storage and API
 
@@ -149,7 +149,7 @@ Next.js surfaces:
 | robots.txt disallows the portal | No crawl. Hand-written card + live-only guidance. Record the reason. |
 | Sitemap missing | Shallow BFS from homepage with depth ≤3 and strict allowlist. |
 | JS-only page renders empty | Playwright wait for network idle + selector wait; if still empty, mark `unreadable` and skip. |
-| Page drift detected | Flag card stale in dashboard; agent ignores selector hints and searches live candidates. |
+| Page drift detected | Flag card stale in dashboard; reasoner ignores selector hints and searches live candidates. |
 | Logged-in step | Crawler cannot see it; the live layer handles it; card marks the step `sensitive: true` and instructs the user. |
 | Rate limit / 429 | Back off per `Retry-After`, then reduce global rate for that host. |
 | Crawler finds a plausible button but live snapshot has none | Honest "not found" + one clarifying question. Never invent a click. |
@@ -169,4 +169,4 @@ Next.js surfaces:
 - Screenshot-based grounding or visual element detection.
 - Auto-clicking, form filling, CAPTCHA solving, login with user credentials.
 - Legal determination of scraping rights — this doc gives engineering guardrails, not legal advice.
-- A vector database. A small, reviewable JSON card set is more reliable for two days than semantic search over a stale corpus.
+- A vector database. A small, reviewable JSON card set is more reliable than semantic search over a stale corpus.

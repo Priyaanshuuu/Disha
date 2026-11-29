@@ -1,161 +1,170 @@
-# 02 — Voice pipeline design (TypeScript / Node.js)
+# 02 — Voice pipeline design (hosted Bolna + TypeScript)
 
-> Revised 28 Nov 2026. This replaces the Python/Sarvam-realtime plan in the original README.
-> Tags: `[verified]` = checked in official docs on 28 Nov 2026; `[judgement]` = engineering opinion; `[unverified]` = check before relying on it.
-> Research links and exact quotes are in `07-sources.md`.
+> Revised 29 Nov 2026. This **replaces** the LiveKit Agents Node.js design. We studied Bolna after the earlier docs were written; the Web Call SDK and provider mix change the architecture.
+> Tags: `[verified]` = checked in official docs on 29 Nov 2026; `[judgement]` = engineering opinion; `[unverified]` = check before relying on it.
+> Sources are in `07-sources.md`. Execution order is in `steps.md`.
 
 ## 1. Why this design
 
-The product's hardest requirement is not "speak and listen" — it is **reliable turn-taking in Hindi, English and Hinglish, on a laptop with speakers**, while reading a live page. So the pipeline is built around explicit boundaries, observable stages and graceful degradation.
+The product's hardest requirement is reliable, page-grounded turn-taking in Hindi, English and Hinglish on a laptop with speakers. That is now split cleanly:
 
-Locked stack: `@livekit/agents` (Node.js) + `@livekit/agents-plugin-sarvam` + `@livekit/agents-plugin-silero` + a free-tier LLM, all TypeScript. LiveKit Cloud **Build** plan is $0 with hard caps [verified].
+- **Bolna hosted runtime** owns audio transport, VAD/endpointing, interruption, STT, TTS and the speaking LLM.
+- **Our TypeScript code** owns the page, the bridge, the typed agent config, and the strong background reasoner.
+- **No Python** is in our repo: we use hosted Bolna, not self-hosted Bolna core.
 
+```text
+Side panel (@bolna/web-call) ──WebRTC audio──► Hosted Bolna agent
+        │                                      │
+        │ WebSocket to Next.js                 ├─ STT: Soniox / Sarvam / other
+        ▼                                      ├─ engine: VAD + endpointing + interruption
+Next.js bridge (TypeScript)                    ├─ fast/front LLM (ONLY TTS owner)
+  ├─ /api/bolna-session (mint)                 └─ custom functions → Next.js
+  ├─ /api/page_snapshot / highlight / scroll
+  ├─ /api/page_plan (strong reasoner)
+  └─ WS hub keyed by disha_session_id
+        ▲
+        │ chrome.runtime
+Content script: redacted live snapshot + highlight overlay
 ```
-Browser mic (side panel)
-   │ Opus over WebRTC, echoCancellation + noiseSuppression on
-   ▼
-LiveKit room ──► AgentSession (Node.js)
-   │
-   ├─ Silero VAD (bundled inference VAD) ──► speech start/stop
-   ├─ TurnDetector v1 (cloud) + v1-mini (local fallback) ──► end of turn
-   ├─ Adaptive interruption model ──► barge-in vs backchannel
-   ├─ Sarvam STT saaras:v3 / codemix ──► partial + final transcript
-   ├─ LLM (tool calling) ──► page tools over LiveKit RPC ──► side panel ──► content script
-   └─ Sarvam TTS bulbul:v3 ──► streamed audio ──► browser playback
-```
 
-## 2. Session construction (shape, not final code)
+## 2. Typed config, not Python
 
-```typescript
-// apps/agent — illustrative; verify exact field names against the installed SDK
-const session = new voice.AgentSession({
-  vad: await silero.VAD.load(),
-  stt: new stt.FallbackAdapter(
-    new sarvam.STT({
-      model: 'saaras:v3',          // Node plugin does NOT support v4
-      mode: 'codemix',             // Hindi + English words in one utterance
-      languageCode: 'unknown',     // auto-detect; returns language_probability
-      highVadSensitivity: true,
+Agent behaviour is configured in Bolna, but we generate and validate that config from TypeScript in `packages/agent-config/src/schema.ts`. It is git-versioned and tested. We do **not** rely on hand-only dashboard edits.
+
+```ts
+// packages/agent-config/src/schema.ts — shape, verify exact API fields before sending
+const AgentConfigSchema = z.object({
+  agent_name: z.literal('disha-v1'),
+  transcriber: z.object({
+    provider: z.enum(['soniox', 'sarvam', 'deepgram', 'gemini']),
+    model: z.string(),
+    language: z.string(),        // plain code: hi, en, bn — not hi-IN
+    stream: z.literal(true),
+    endpointing: z.number().int().min(100).max(1000), // ms, Bolna default 250
+  }),
+  synthesizer: z.object({
+    provider: z.literal('sarvam'),
+    provider_config: z.object({
+      model: z.enum(['bulbul:v4-flash', 'bulbul:v3']),
+      voice_id: z.string(),
+      language: z.string(),
+      speed: z.number().min(0.5).max(2.0),
     }),
-    inference.STT({ model: '<inference-provider>/<model>' }), // paid credits, last resort
-  ),
-  llm: new llm.FallbackAdapter(/* primary free-tier model, backup model */),
-  tts: new tts.FallbackAdapter(
-    new sarvam.TTS({
-      model: 'bulbul:v3',          // Node default is v2 — set explicitly
-      targetLanguageCode: 'hi-IN', // set by the language router per turn
-      speaker: 'shubh',            // v3-compatible speaker
-    }),
-  ),
-  turnHandling: {
-    turnDetection: new inference.TurnDetector({ localFallback: true }),
-    endpointing: { mode: 'dynamic', minDelay: 300, maxDelay: 2500 }, // ms in Node
-    interruption: { mode: 'adaptive' },
-  },
+    stream: z.literal(true),
+  }),
+  llm: z.object({ provider: z.string(), model: z.string() }), // fast/front LLM
+  tools: z.array(z.object({ name: z.string(), url: z.string(), pre_call_message: z.string() })),
+  prompts: z.object({ 'hi-IN': z.string(), 'en-IN': z.string() }),
 });
 ```
 
-Notes [verified]:
-- The Node plugin's STT models are `saaras:v3` (default) and legacy `saarika:v2.5`; `saaras:v4` is Python-only. STT output modes include `codemix`, `translit`, `transcribe`, `translate`, `verbatim`.
-- Sarvam **realtime** STT (`STTRealtime`, server VAD, partial transcripts) is **Python-only** and requires a subscription that includes realtime access. Realtime streams do not reconnect after a socket failure. We deliberately do not use it.
-- `streaming: false` on the Node STT switches to VAD + non-streaming REST `recognize()` calls; useful if WebSocket streaming proves flaky on the demo network.
-- The Node TTS plugin accepts `bulbul:v2` and `bulbul:v3`; v4 Flash has the same REST contract but is not a plugin option yet, so it is an upgrade, not part of the two-day build.
-- Node endpointing values are **milliseconds**; Python uses seconds. Do not copy Python examples verbatim.
+Bolna-side engine settings we tune [verified]:
+- `endpointing` in milliseconds; default 250 ms. Use 400–500 ms for hesitant/elderly speakers, 100–150 ms for fast scripts.
+- VAD/endpointing settings apply regardless of transcriber.
+- Custom functions have `pre_call_message`, spoken while the API runs — our immediate acknowledgement channel.
 
-## 3. Turn-taking, VAD and barge-in
+## 3. Provider choice
 
-### 3.1 Start of turn
-- Bundled Silero VAD is auto-provisioned by `AgentSession`; passing our own instance is optional. Defaults: min speech 0.05 s, min silence 0.55 s, activation threshold 0.5 [verified]. Leave defaults initially; tune only after recording real mic tests.
-- Browser mic constraints: `echoCancellation: true`, `noiseSuppression: true`, `autoGainControl: true`. Open-speaker barge-in is unreliable without AEC; headphones are the fallback advice [judgement].
+| Need | Primary | Why | Notes |
+|---|---|---|---|
+| Hindi/English/Hinglish STT | **Soniox multilingual** `stt-rt-v6` (or v5) | Native code-switching, per-token language ID, semantic endpoint detection, web calls at 16 kHz [verified] | Select the multilingual option, not a single language, for Hinglish |
+| Indic STT with domain terms | **Sarvam `saaras:v4`** in Bolna | Keyterms + context, realtime, auto language detection [verified] | Bolna exposes only 12 Indian languages for Sarvam; 11 others fail agent creation with 400 [verified] |
+| Other Indian languages | Other Bolna transcribers | Provider mix gives broader coverage | Verify per language in the bake-off |
+| TTS | **Bulbul v4 Flash** where available, **Bulbul v3** for Malayalam/Odia | Indian voices; v4 Flash has 222 voices, v3 has 16 and covers all 11 Bulbul languages [verified] | v4 Flash follows the *script* of the text; keep prompt language and voice aligned |
+| Fast LLM | A cheap/fast Bolna-supported tool-calling model | Owns short replies and speaking | Must follow `sayHi` / `sayEn` verbatim from the reasoner |
+| Strong reasoner | Our own Next.js TS route, any strong model | Reads snapshot + flow card, returns structured step | Not a Bolna agent; no audio |
 
-### 3.2 End of turn
-- Use `TurnDetector` (multimodal: meaning + acoustics + the agent's last question) rather than silence-only. It is built into the SDK (Node ≥ 1.10.0) [verified].
-- With the detector, endpointing defaults tighten to 300–2500 ms; dynamic mode adapts within that range to the speaker's pause statistics [verified].
-- Per-language confidence: `unlikelyThreshold` can be overridden per language code. Languages where the detector is weak fall back to `turnDetection: 'vad'` (pure speech start/stop) [judgement — measure before switching].
-- Do **not** use `turnDetection: 'stt'` with Sarvam legacy STT. That mode is documented for providers with strong built-in end-of-utterance signals such as Deepgram Flux and AssemblyAI [verified].
+**Code-mixing note:** Bolna's Sarvam transcriber has no `mode` field and transcribes in `transcribe` mode, so English words can return in native script. Soniox is our Hinglish primary precisely because it handles code-switching natively [verified].
 
-### 3.3 Interruption (barge-in)
-Sequence on detected interruption:
+## 4. Two-tier reasoning (fast voice + strong verifier)
 
-1. Adaptive interruption model distinguishes a real "रुको / stop" from backchannels like "हाँ, ठीक" [verified: language-agnostic model, may be stronger in English].
-2. Stop TTS playback immediately and **cancel** the queued speech handle. Do not drain the utterance.
-3. Invalidate in-flight tool results tied to the old turn.
-4. Locally duck the browser audio gain in the same frame (client-side, before the server round trip) — this is F14, promoted to P0.
-5. Re-read `page.snapshot`, then answer the new utterance with short text.
+This is the key latency design. It is **one speaking agent plus one background reasoner**, not two agents talking over each other.
 
-Metrics: `InterruptionMetrics` records detection delay, interruptions vs backchannels, and request count [verified]. Target: stop within ~1 s, ≥8/10 in rehearsals.
+```text
+User: "मुझे PAN status चाहिए"
+  → Bolna transcribes
+  → front LLM calls page_plan custom function
+      → pre_call_message speaks: "एक सेकंड, मैं पेज देख रहा हूँ…"   (<300 ms ack)
+      → Next.js /api/page-plan:
+          snapshot + approved flow card + language + turnId
+          → strong model → zod JSON
+      → { targetId, confidence, evidence, sayHi, sayEn, notFound? }
+  → front LLM speaks sayHi/sayEn only, page highlights targetId
+```
 
-### 3.4 Failed/partial detection
-- If the detector times out (~1 s), the session commits the turn anyway; the full v1 model falling back to local `v1-mini` keeps turn detection alive without a cloud round trip [verified].
-- If the user pauses mid-sentence, dynamic endpointing should hold the turn open up to 2500 ms. If it still cuts off, increase `maxDelay` rather than switching providers.
-- If the user never speaks after the mic opens, close the turn after a hard timeout and return to `idle` with a "मैं सुन रहा हूँ" prompt.
+Strong-reasoner output contract:
 
-## 4. ASR details
+```ts
+type PlanResult = {
+  turnId: string;
+  targetId?: string;     // MUST exist in the live snapshot
+  confidence: number;    // 0..1
+  evidence: string;      // label/role/near-text from the snapshot, not prose
+  sayHi: string;
+  sayEn: string;
+  notFound?: boolean;
+};
+```
 
-| Concern | Approach |
-|---|---|
-| Language detection | `languageCode: 'unknown'`; read `language_probability` and show the detected language in the chip before locking it |
-| Code mixing | `mode: 'codemix'` keeps English words in Latin script and Indic words in native script — matches how people actually name buttons |
-| Domain words | Node v3 STT has no keyterm prompting (v4-only [verified]); mitigate with flow-card vocabulary in the LLM prompt and exact-label matching on the page |
-| Partial output | Forward partial transcripts to grey captions; only final text goes to the LLM |
-| Provider failure | `stt.FallbackAdapter` switches on error; subscribe to `stt_availability_changed` on the adapter (not the session) to drive the dev overlay [verified] |
-| Last resort | Captions-only / type-instead mode with an honest spoken apology; never invent a transcript |
+Rules:
+- Only the **front LLM** emits TTS. The strong reasoner returns data only.
+- `sayHi` and `sayEn` are short, exact instruction strings. The front LLM must not rewrite button labels.
+- Low confidence or `notFound` → honest "मुझे यह विकल्प इस पेज पर नहीं दिख रहा" + one question.
+- Cache `PlanResult` by `(url, signature, intent)` so a repeated step does not re-call the strong model.
+- If a `turnId` is stale after interruption, discard the result and never highlight.
 
-## 5. Language router
+## 5. Turn-taking, VAD and barge-in
 
-Capability matrix lives in `packages/shared` and is served to the agent via the Next.js `/api/flows` route.
+- Start of turn: Web Call SDK requests mic with AEC/NS/AGC on by default [verified]. Client-side ducking on `volume-level` / speech onset is F14 (P0).
+- End of turn: Bolna engine + transcriber endpointing. Prefer Soniox semantic endpointing for Hinglish; tune 400–500 ms for hesitant speakers.
+- Interruption: Bolna stops playback; the panel immediately ducks audio, invalidates the turn ID, and re-reads the snapshot. Test "रुको" vs "हाँ-हाँ" on the actual demo speakers.
+- If endpointing cuts speech mid-sentence, increase `endpointing`; do not add a second turn detector.
+- A hard per-turn timeout (~10 s) returns to idle with an honest message.
 
-| Stage | Coverage |
-|---|---|
-| STT input | 22 Indian languages + English, auto-detect [verified] |
-| TTS output | `bulbul:v3`: 11 languages (10 Indian + English); v4 Flash: 10–11 depending on source [verified, discrepancy noted in `07-sources.md`] |
-| TurnDetector | Per-language thresholds; fall back to VAD-only where weak [judgement] |
+## 6. Captions: explicit gap
 
-Policy per turn:
-1. STT returns language + confidence. If confidence is below the agreed threshold, ask one clarifying question ("क्या आप हिंदी में बोल रहे हैं?") instead of guessing.
-2. Reply in the detected language. For Hinglish, speak Hindi with English button labels kept verbatim in quotes.
-3. If TTS has a voice, set `targetLanguageCode` and pick a compatible speaker.
-4. If TTS has no voice, **do not** silently speak another language. Show the instruction as a large caption and say once, in the nearest supported language, "मैं इसे टेक्स्ट में दिखा रहा हूँ" — then continue in text. This is an explicit product decision, not a bug.
-5. The user can override with the language chip; lock the chip after first confirmed turn to avoid flip-flopping between Hindi and English.
+`@bolna/web-call` exposes only these events [verified]: `state-change`, `media-permission`, `call-start`, `call-end`, `error`, `volume-level`. **There is no documented in-call transcript event.** Transcripts are available in the post-call execution record.
 
-## 6. TTS details
+Options, in order of preference:
+1. Test whether Bolna support can expose a transcript/data-channel event for web calls `[unverified]`. If available, use it.
+2. Run a separate browser STT path for user captions only; disclose if Hindi quality is poor.
+3. Reduce scope honestly: audio + highlighted tooltip + `volume-level` orb, with no live word-by-word captions. This changes F2 and must be approved, not silently assumed.
 
-- Set `model: 'bulbul:v3'` explicitly in Node (default is v2) [verified].
-- Use sentence chunking so first audio arrives before the whole reply is synthesised.
-- `tts.FallbackAdapter` must **not** switch providers mid-utterance — the backup would repeat audio the user already heard; the utterance ends early and the fallback applies to the next one [verified].
-- On barge-in, cancel synthesis and playback; a stale chunk arriving after interruption is a bug, not "background noise".
-- Never read numbers from sensitive documents aloud. Captions follow the same redaction rules as RPC payloads.
+Do not claim live captions until one of these is proven.
 
-## 7. Latency budget (from the product spec)
+## 7. Latency budget
 
 | Stage | Target | Measured by |
 |---|---:|---|
-| VAD + endpointing | 300–500 ms | `ChatMessage.metrics` / sim trace |
-| STT final transcript | ≤ 300 ms | per-plugin `metrics_collected` |
-| LLM first token | ≤ 400 ms | `llm_node_ttft` |
-| TTS first audio | ≤ 250 ms | `tts_node_ttfb` |
-| Network + playout | ≤ 150 ms | `playback_latency` |
-| **End of speech → first audio** | **p50 ≤ 1.4 s, p95 ≤ 2.5 s** | `e2e_latency`; audio simulations also report caller-perceived latency |
+| User stop → `pre_call_message` ack | p50 <300 ms | client event timestamps |
+| STT final | ≤300 ms | Bolna call debug page / webhook timing |
+| Strong reasoner + bridge | ≤600 ms typical | Next.js server timing |
+| Front LLM first token | ≤400 ms | Bolna debug / manual trace |
+| TTS first audio | ≤250 ms | Bolna debug / manual trace |
+| **Stop → verified answer + highlight** | **p50 ≤1.4 s, p95 ≤2.5 s** | end-to-end trace in `09` |
 
-Adapted from Sarvam's published cascaded-pipeline targets and the existing spec [verified + judgement]. Track p50/p95 per language, not just an overall average: Hindi, English and Hinglish behave differently.
+The ack reduces *perceived* latency. The verified answer still depends on the strong reasoner; we must track both numbers separately.
 
-## 8. Failure modes and required behaviour
+## 8. Failure modes
 
 | Failure | Required behaviour |
 |---|---|
-| Mic blocked / permission denied | Red banner in panel, type-instead still works, no silent retry loop |
-| STT WebSocket drops | FallbackAdapter switches provider; dev overlay marks primary unavailable; recover by probing in background |
-| Provider quota exhausted (free hard cap) | Degrade to text-only with disclosure; do not burn the remaining credits on retries |
-| TurnDetector cloud request fails | Local `v1-mini` takes over for the session |
-| TTS fails mid-sentence | Stop cleanly, show caption, resume with fallback on next turn |
-| RPC timeout (>3 s) | Say "मुझे इस पेज पर वो चीज़ नहीं मिल रही" and ask one question; never fabricate a selector |
-| Network blip | Panel reconnects and re-registers RPC methods; agent rejoins room; state resets to `idle` |
+| Mic blocked | Red banner, type-instead still works, no retry loop |
+| Session mint fails | SDK `mint_failed`; show "call unavailable", do not retry forever |
+| `at_capacity` | "All lines busy, try again shortly" |
+| `page_plan` timeout (>3 s) | Ack already played; say honest not-found + one question |
+| Bridge WS disconnected | Panel reconnects and re-registers `disha_session_id`; call continues if audio is alive |
+| Strong reasoner returns unknown `targetId` | Discard, log drift, honest not-found |
+| Interrupt during reasoning | Discard `turnId`, cancel highlight, re-snapshot |
+| TTS fails | Stop cleanly, caption the text, resume next turn |
+| Balance-low / quota exhausted | Degrade to text-only with disclosure, keep recorded demo ready |
 
-## 9. Acceptance tests before M3 is called done
+## 9. Acceptance tests before the voice loop is called done
 
-1. Hindi utterance with mixed English button name → `codemix` transcript contains both scripts.
-2. Detect language auto-chip: Hindi, English, one Hinglish sample.
-3. Interrupt mid-sentence 10 times on laptop speakers → ≥8 immediate stops, no stale audio after stop.
-4. "हाँ-हाँ" backchannel while agent speaks → agent continues; "रुको" → agent stops.
-5. Kill STT provider in dev → fallback speaks the next turn; overlay shows unavailable/recovered.
-6. Record p50 and p95 of end-of-speech → first audio for 10 turns; write numbers into `09-reliability-and-evals.md` results table.
+1. Hinglish utterance with an English button name → Soniox transcript keeps the Latin-script label.
+2. Hindi utterance → `sayHi` is spoken verbatim; no translated button label.
+3. Interrupt 10 times on laptop speakers → ≥8 clean stops, no stale audio.
+4. "हाँ-हाँ" does not stop the agent; "रुको" does.
+5. Kill `/api/page-plan` in dev → ack still plays; honest not-found follows; no invented target.
+6. Record ack p50 and answer p50/p95 for 10 turns in `09-reliability-and-evals.md`.
+7. Confirm no Python source was added to the repo.

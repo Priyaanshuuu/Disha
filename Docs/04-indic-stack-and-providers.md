@@ -1,92 +1,103 @@
-# 04 — Indic stack, providers and cost limits
+# 04 — Bolna providers, Indic coverage and limits
 
-> Revised 28 Nov 2026. `[verified]` = checked in official provider/docs pages on 28 Nov 2026; `[judgement]` = engineering opinion; `[unverified]` = confirm before relying on it.
-> Exact links and quotes are in `07-sources.md`.
+> Revised 29 Nov 2026. `[verified]` = checked in official Bolna/Sarvam/Soniox docs on 28–29 Nov 2026; `[judgement]` = engineering opinion; `[unverified]` = confirm in the account/docs before relying on it.
+> This doc replaced the earlier LiveKit-plugin provider matrix. Exact links are in `07-sources.md`.
 
-## 1. The key constraint: input is wider than output
+## 1. The runtime map
 
-Sarvam Saaras (STT) covers **22 Indian languages + English** with automatic language detection and code mixing. Speech output is narrower:
+```text
+@bolna/web-call (browser) → hosted Bolna agent
+  ├─ transcriber: Soniox multilingual / Sarvam saaras:v4 / other Bolna provider
+  ├─ engine: endpointing + interruption
+  ├─ front LLM: tool calling, only TTS owner
+  └─ custom functions → Next.js → strong reasoner + page bridge
+```
 
-| Model | Languages | Notes |
-|---|---|---|
-| `saaras:v4` STT | 23 (22 Indian + Global/Indian English) | Latest, default in Python; keyterm prompting; LID error 2.9% top-10 / 5.22% all-22 [verified] |
-| `saaras:v3` STT | 22 BCP-47 codes + `unknown` auto-detect | **The only Sarvam STT model in the Node plugin** [verified] |
-| `bulbul:v3` TTS | 11 (10 Indian + English) | Default API model; 30+ named speakers; supported by Node plugin [verified] |
-| `bulbul:v4-flash` TTS | 10 listed on models page; blog says 11 languages, 83 voices | Same request/response contract as v3; <250 ms time-to-first-audio [verified, source discrepancy] |
-| `bulbul:v2` TTS | Older voices, e.g. `anushka` | Node plugin default — set `bulbul:v3` explicitly [verified] |
+| Layer | Choice | Why | Note |
+|---|---|---|---|
+| Hinglish STT | **Soniox multilingual** | Native code-switching, per-token language ID, semantic endpoint detection [verified] | Use the multilingual option, not a single-language model |
+| Indic STT | **Sarvam `saaras:v4`** inside Bolna | Strong Indian-language model, keyterms [verified] | Bolna exposes only **12 Indian languages** for Sarvam; other Indic codes fail agent creation with `400 Provided language: ... is not available for the model: ...` [verified] |
+| Remaining Indic STT | Another Bolna-supported transcriber | Provider mix gives broader coverage | Must be verified language by language `[unverified]` |
+| TTS | **Bulbul v4 Flash** where available; **Bulbul v3** where needed | Indian voices inside Bolna [verified] | Use **v3 for Malayalam and Odia**; v4 Flash follows the script written in the text [verified] |
+| Front LLM | Fast tool-calling model in Bolna config | Speaks short, verified instructions | Must preserve exact button labels |
+| Strong reasoner | Our Next.js TypeScript route | Returns zod JSON, never audio | Not part of Bolna runtime |
 
-**Product rule:** 22 languages on *input*, roughly 10–11 with *voice*, and an honest captions-only mode for the rest. Never demo "22 voices".
+## 2. Capability matrix
 
-## 2. Language codes and the capability matrix
-
-Share one matrix in `packages/shared/language.ts` across the extension chip, the agent and the Next.js API. Fields per language:
+One matrix lives in `packages/shared/language.ts` and is shared by the extension chip, typed config generator and Next.js API.
 
 ```ts
 type LanguageCapability = {
-  code: string;            // hi-IN, en-IN, ta-IN ...
-  label: string;           // native-script label for the chip
-  stt: boolean;            // Saaras v3 supports 22 + English
-  tts: boolean;            // Bulbul v3 supports 11
-  ttsSpeaker?: string;     // v3-compatible speaker; shubh for hi-IN
-  turnDetector: 'full' | 'per-language-threshold' | 'vad-only';
+  code: string;                 // Bolna/plain code, e.g. hi, en — verify per provider
+  label: string;                // native-script label for the chip
+  sttProvider: 'soniox' | 'sarvam' | 'other' | 'none';
+  sttVerified: boolean;
+  ttsProvider: 'bulbul-v4-flash' | 'bulbul-v3' | 'other' | 'none';
+  ttsSpeaker?: string;
+  endpointingProfile?: 'fast' | 'standard' | 'patient';
   verifiedByNativeSpeaker: boolean;
+  captionsOnly: boolean;        // true when no trustworthy voice exists
 };
 ```
 
-Codes seen in the plugin docs [verified]: `as-IN, bn-IN, brx-IN, doi-IN, en-IN, gu-IN, hi-IN, kn-IN, kok-IN, ks-IN, mai-IN, ml-IN, mni-IN, mr-IN, ne-IN, od-IN, pa-IN, sa-IN, sat-IN, sd-IN, ta-IN, te-IN, ur-IN, unknown`. Note Odia is `od-IN`, not `or-IN`.
+Rules:
 
-For the two-day build:
-- **Deep test:** `hi-IN`, `en-IN`, Hinglish via `codemix`.
-- **Smoke test:** two or three more with a native speaker (Tamil/Telugu/Bengali are natural candidates).
-- **Everything else:** enabled for STT and text replies, voice disabled unless verified.
+- Bolna provider configs use plain language codes such as `hi` / `en`, not automatically the BCP-47 strings from direct Sarvam docs `[verified for Bolna config convention; verify each provider]`.
+- Direct Sarvam docs use codes like `hi-IN`, `en-IN` and `od-IN` (Odia is `od-IN`, not `or-IN`). Do not assume the same code works inside Bolna.
+- The exact list of the 12 Sarvam languages available through Bolna is **not yet recorded here** `[unverified]`; Step 14 must record it from the account/docs.
+- Deep test: Hindi, English and Hinglish. Smoke test two or three more with a native speaker. Everything else starts as text-only until verified.
 
 ## 3. Code mixing
 
-Indic users frequently say things like "मुझे 'Link Aadhaar Status' पर क्लिक करना है". Two things must survive:
+Indic users say things like "मुझे 'Link Aadhaar Status' पर क्लिक करना है". Two things must survive:
 
-1. **Transcript:** `mode: 'codemix'` keeps English words in Latin script and Indic in native script [verified]. `translit` ("WhatsApp language") is useful only if we later add a Romanised UI; it is not the default.
-2. **Reply:** Hindi in Devanagari, with exact on-screen labels left in English inside quotes. The LLM prompt must forbid translating button labels — the user has to find those exact strings on the page.
+1. **Transcript fidelity.** Soniox keeps code-switching and identifies language per token. Bolna's Sarvam transcriber has **no `mode` field** and transcribes in `transcribe` mode, so English words may come back in native script [verified]. This is why Soniox is primary for Hinglish and Sarvam is used where its Indic coverage/keyterms matter.
+2. **Reply fidelity.** Hindi in Devanagari, exact on-screen labels in quotes. The front LLM prompt must forbid translating or romanising button labels.
 
-Saaras v4 supports `keyterms` for names/brands/domain terms, but that is v4-only and the Node plugin is v3 [verified]. Until we write a custom v4 adapter, compensate by putting flow-card vocabulary in the LLM prompt and matching labels literally in the snapshot.
+Saaras v4 keyterms are useful for scheme names, department names and brand names. If keyterms are not available in the chosen Bolna transcriber configuration, put flow-card vocabulary into the prompt and match labels literally in the snapshot `[unverified until checked in account]`.
 
-## 4. Free-tier reality (checked 28 Nov 2026)
+## 4. Cost and quota reality
 
-| Service | Free allowance | What happens at the cap |
+Time is not our constraint, but cost and rate limits still are.
+
+| Service | What to expect | What to do |
 |---|---|---|
-| LiveKit Cloud **Build** | $0/mo; 1,000 agent-session minutes; 5 concurrent agent sessions; 1 deployment; 5,000 WebRTC participant minutes; 100 participants; $2.50 inference credits; 7,500 turn-detection requests; 40,000 adaptive-interruption requests; 100,000 observability events; 1,000 min audio recordings | **Hard cap** — new operations fail, no overage [verified]. Free projects share allowances; resets monthly. |
-| Sarvam | ₹100 credits on signup; pay-as-you-go after that | STT ₹0.49/min; Bulbul v3 ₹3/1,000 chars; v4 Flash ₹2/1,000 chars [verified] |
-| LLM | Free tier of the chosen provider (Gemini / Groq / OpenRouter class) | Rate limits vary — verify on signup [unverified] |
-| LiveKit self-hosting | Open source, no licence fee | You pay servers/ops; observability must be wired via OpenTelemetry [verified] |
+| Bolna | Calls deduct from a wallet by duration, provider cost and platform fee; low balance shows `balance-low` [verified] | Watch the wallet during rehearsals; end calls explicitly |
+| Sarvam | Direct API gives ₹100 signup credit then pay-as-you-go; STT ₹0.49/min, Bulbul v3 ₹3/1k chars, v4 Flash ₹2/1k chars [verified] | Keep probes short; record credits in pre-work |
+| Soniox / other transcribers | Pricing/rate limits vary by Bolna passthrough `[unverified]` | Check account before the bake-off |
+| LLM | Both the front model and the strong reasoner consume tokens | Cache `page_plan` by `(url, signature, intent)` |
 
-Planning numbers [judgement]: a two-minute demo repeated 20 times uses ~40 agent minutes and ~40 WebRTC minutes — well inside Build. The ₹100 Sarvam credit covers roughly 200 minutes of STT or ~33k characters of v3 TTS, enough for rehearsals if we stop long probes. Warn the demo operator not to leave a session open.
+There is **no LiveKit Build free-tier assumption** in this plan. Do not repeat the old 1,000-minute claim.
 
-## 5. Provider alternatives (for fallback and later)
+## 5. Fallback matrix
 
-| Need | Primary | Fallback | Notes |
+| Need | Primary | Secondary | Honest terminal behaviour |
 |---|---|---|---|
-| Indic STT | Sarvam `saaras:v3` codemix | LiveKit Inference STT, then text-only | Browser Web Speech API is free but unreliable for Hindi and inconsistent across machines [judgement] |
-| Indic TTS | Sarvam `bulbul:v3` | Browser `speechSynthesis`, then captions only | Browser voices vary by OS; never promise quality |
-| Turn detection | LiveKit `TurnDetector` (v1 → v1-mini) | `turnDetection: 'vad'` | LiveKit's older model was Hindi-centric; the newer detector supports per-language thresholds [verified] |
-| LLM | Any free-tier tool-calling model | Second provider via `llm.FallbackAdapter` | Must support function calling and short Hindi instructions |
+| Hinglish STT | Soniox multilingual | Sarvam v4 or another Bolna transcriber | Type instead / captions-only |
+| Indic STT | Sarvam v4 within its 12 languages | Soniox or other provider | Text-only with disclosure |
+| TTS | Bulbul v4 Flash | Bulbul v3 (required for Malayalam/Odia) | Captions-only with disclosure |
+| Endpointing | Provider semantic endpointing where available | Bolna engine `endpointing` 400–500 ms | Push-to-talk |
+| Front LLM | Fast tool-calling model on Bolna | Another supported model in config | "अभी उत्तर नहीं दे पा रहा" + stop |
+| Strong reasoner | Our Next.js route | Cached previous verified plan | Honest not-found + one question |
+| Live captions | No documented Web Call transcript event | Separate caption path / support request | Explicitly reduced captions; needs approval |
 
-Open-source local stack (Whisper / faster-whisper + Silero + Kokoro/Piper + Ollama) is viable as a *later* path, but local Whisper Hindi WER is substantially worse than Sarvam in published benchmarks, and it adds GPU/ops work that does not fit two days [verified benchmark + judgement]. Keep provider boundaries clean so it can be swapped later.
+## 6. Bake-off plan (Step 14)
 
-## 6. Bake-off plan (30–45 minutes, before M2)
-
-Run the same 10 utterances through the candidates and record results in a table:
+Use the same 10 utterances for every candidate:
 
 | Utterance set | What it tests |
 |---|---|
 | 3 pure Hindi task requests | Script, entity preservation ('आधार', 'पैन') |
-| 3 Hinglish with English button names | `codemix` quality |
+| 3 Hinglish requests with English button names | Code-switching and Latin-script label preservation |
 | 2 English task requests | Baseline latency |
-| 2 noisy / soft-spoken samples | VAD sensitivity and STT robustness |
+| 2 noisy / soft-spoken samples | Endpointing and STT robustness |
 
-Score: transcript accuracy (manual), `language_probability`, first-partial latency, final latency, barge-in behaviour, TTS naturalness from one native speaker. Pick the primary and fallback; write the winner into the matrix. Do not run this on the live demo portals with real personal data.
+Record: transcript accuracy, label preservation, first-partial/final timings, VAD/endpointing behaviour, TTS naturalness from one native speaker. Write the winners into `language.ts` and update README claims. Do not use real personal data on live portals.
 
 ## 7. Honest claims after the bake-off
 
-- "Speech recognition across 22 Indian languages and English" — defensible if the model card is checked, but demo only the verified subset.
 - "Hindi, English and Hinglish live, plus <verified languages>" — use this in the pitch.
-- "Interrupt-able" — only after the 10-attempt mic/speaker test in `09-reliability-and-evals.md`.
-- Never say "works in all Indian languages with voice".
+- "Provider mix across Bolna" — not "Sarvam alone covers everything".
+- "Speech input for the tested languages; speech output for the verified voices only."
+- "Interrupt-able" only after the 10-attempt laptop-speaker test in `09-reliability-and-evals.md`.
+- Never say "22 Indian languages with voice" from the demo.
