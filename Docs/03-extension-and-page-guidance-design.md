@@ -106,6 +106,8 @@ Rules:
 - Any bridge failure becomes an honest "not found" + one clarifying question in the front LLM. Never fabricate a target.
 - A `turnId` mismatch means the user interrupted; discard the result and do not update the highlight.
 
+Step 8 implements the hub in `apps/web/lib/bridge-hub.ts` behind the zod protocol in `lib/bridge-protocol.ts`. Because Next.js Route Handlers cannot host long-lived WebSockets [installed Next 16 docs, verified 29 Nov 2026], `apps/web/server.ts` is a documented custom server: it passes its `httpServer` to `next()` for normal App Router handling and upgrades only `/bridge` to `ws`. A panel registers once per `disha_session_id`; a newer `turnId` marks earlier in-flight calls stale, a panel disconnect fails their pending work, and a reconnect can register the same session again. All five Step 8 methods are routed, panel `page_state` events are stored and acked, and unanswered calls expire after 3 s [verified 29 Nov 2026].
+
 ## 5. Highlight overlay
 
 - Mount a single overlay root in a **Shadow DOM** container: content-script CSS is not isolated by default, and host-page rules can otherwise break the UI [verified].

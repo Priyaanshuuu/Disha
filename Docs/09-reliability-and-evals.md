@@ -56,6 +56,7 @@ Rules:
 |---|---|---|---|
 | Browser transport | `@bolna/web-call` WebRTC | Reconnect call / reload panel | Recorded demo |
 | Session mint | `/api/bolna-session` | Retry once with backoff | "Call unavailable", no infinite loop |
+| Page bridge | WS hub keyed by `disha_session_id` | Panel re-registers on reconnect; 3 s timeout | Honest not-found; stale `turnId` results discarded |
 | Hinglish STT | Soniox multilingual | Sarvam v4 / other Bolna transcriber | Type instead |
 | Indic STT | Sarvam v4 within 12 languages | Soniox / other provider | Captions-only with disclosure |
 | Endpointing | Provider semantic endpointing | Bolna engine 400–500 ms | Push-to-talk |
