@@ -103,10 +103,11 @@ Evidence must be concrete: command name, pass/fail, and the exact manual observa
 - **Evidence (29 Nov 2026)**: `typecheck` 4/4, `lint` 4/4, `test` 4/4 (`@disha/extension` 22/22). Browser harness at 1200×800, 768×900 and 390×844: ring alignment `dx/dy/dw/dh = 0` before and after a 46.4 px DOM shift; Hindi and English tooltips verified; shadow-only host `aria-hidden=true`; clicks `0`, submissions `0`, input value unchanged; console errors `0`.
 
 #### Step 6 — Chrome MV3 shell and side panel UI
-- [ ] Right-docked side panel, background worker, React UI shell.
-- [ ] States: idle, listening, thinking, speaking, error, text-only.
-- [ ] Mic consent and type-instead fallback visible.
+- [x] Right-docked side panel, background worker, React UI shell.
+- [x] States: idle, listening, thinking, speaking, error, text-only.
+- [x] Mic consent and type-instead fallback visible.
 - **Validate**: load unpacked; panel opens; state transitions render on button clicks; no console errors.
+- **Evidence (29 Nov 2026)**: `typecheck` 4/4, `lint` 4/4, `test` 4/4 (`@disha/extension` 34/34). `npm run build --workspace @disha/extension` produced `background.js`, `content.js`, `side-panel.js`, `manifest.json` and `side-panel.html`. Branded Chrome 158 blocks `--load-extension`, so the unpacked bundle was loaded with CDP `Extensions.loadUnpacked` (`pkpafnfhcleobpbmffhchkpbmmidomie`, enabled) and the toolbar click was simulated with `Extensions.triggerAction`, which opened the `side-panel.html` target. Browser check: all six state buttons rendered their matching `data-state` and copy; mic button was disabled before consent and moved to `listening` after consent; typed fallback showed the submitted text and `text-only`; `Inspect page` relayed through the worker to the content script and returned `4 candidates · 875 bytes` with state `speaking` and no notice. Console/exception errors: panel `0`, page `0`, worker `0`. No `.env` files or secret literals in `apps/extension`; no Python source files in the repo.
 
 ### Phase C — Bridge and reasoning
 

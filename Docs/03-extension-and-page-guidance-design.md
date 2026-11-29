@@ -123,6 +123,8 @@ Step 5 implements this with `find-element.ts` (safe internal ids plus document-r
 - Only the **active tab of a window with an open panel** runs the observer; other tabs stay cheap [judgement, matches known patterns].
 - MV3 service workers suspend after ~30 s idle [verified]; treat the worker as ephemeral, reconnect panel ports on wake, and keep no essential state only in memory.
 
+Step 6 adds the MV3 shell in `apps/extension/src/shell`: `background.ts` owns the panel port, active-tab context and zod-validated bridge relay; `content.ts` wires the Step 4 snapshot API and Step 5 highlight/scroll API to the same bridge contract; `side-panel/App.tsx` renders the six UI states with explicit mic consent and a type-instead fallback. The panel reconnects its port after a worker wake and treats a disconnected port as a no-op rather than throwing. The UI is bundled with esbuild into `apps/extension/dist` and the manifest uses `side_panel.default_path` plus `setPanelBehavior({ openPanelOnActionClick: true })` for right-docked panel opening [verified 29 Nov 2026]. Branded Chrome 158 ignores `--load-extension`, so browser validation used CDP `Extensions.loadUnpacked` and `Extensions.triggerAction`; the action click opened `side-panel.html`, all six states rendered, mic consent gated the voice button, typed fallback worked, and `Inspect page` returned a live snapshot through the worker with zero console errors.
+
 ## 7. Safety rules (non-negotiable)
 
 1. Never auto-click submit, pay, verify, or solve a CAPTCHA.

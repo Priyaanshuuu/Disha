@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Disha side panel</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        color: #0f172a;
+        background: #f8fafc;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; }
+      .panel { padding: 16px; min-height: 100vh; display: flex; flex-direction: column; gap: 14px; }
+      .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+      h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+      h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #475569; }
+      p { margin: 4px 0 0; font-size: 12px; line-height: 1.4; }
+      .header p { color: #64748b; }
+      .language { display: flex; gap: 4px; }
+      button {
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #0f172a;
+        border-radius: 8px;
+        padding: 7px 10px;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      button:hover:not(:disabled) { border-color: #f97316; background: #fff7ed; }
+      button:disabled { opacity: 0.45; cursor: not-allowed; }
+      button[aria-pressed="true"] { border-color: #ea580c; background: #ffedd5; color: #9a3412; }
+      .status {
+        border: 1px solid #fed7aa;
+        border-left: 4px solid #f97316;
+        border-radius: 10px;
+        background: #fff7ed;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .status strong { font-size: 15px; }
+      .status span { color: #7c2d12; }
+      .panel[data-state="error"] .status { border-color: #fecaca; border-left-color: #dc2626; background: #fef2f2; }
+      .panel[data-state="error"] .status span { color: #991b1b; }
+      .panel[data-state="text-only"] .status { border-color: #bfdbfe; border-left-color: #2563eb; background: #eff6ff; }
+      .panel[data-state="text-only"] .status span { color: #1e3a8a; }
+      .block { border-top: 1px solid #e2e8f0; padding-top: 12px; }
+      .state-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+      .row { display: flex; gap: 6px; align-items: center; }
+      input[type="text"],
+      input:not([type]) {
+        min-width: 0;
+        flex: 1;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 7px 9px;
+        font: inherit;
+        font-size: 12px;
+      }
+      .consent { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; font-size: 12px; }
+      .consent input { margin-top: 2px; }
+      .sent { padding: 8px; border-radius: 8px; background: #eff6ff; color: #1e3a8a; word-break: break-word; }
+      .page-name { font-weight: 600; word-break: break-word; }
+      .meta { color: #64748b; }
+      .notice { border-radius: 8px; padding: 8px; background: #fef2f2; color: #991b1b; }
+      .footer { margin-top: auto; padding-top: 8px; color: #94a3b8; font-size: 11px; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script src="./side-panel.js"></script>
+  </body>
+</html>

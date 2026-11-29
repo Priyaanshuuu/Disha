@@ -1,0 +1,345 @@
+import {
+  PageSnapshotRequestSchema,
+  PageSnapshotResponseSchema,
+} from "@disha/shared";
+import { useEffect, useReducer, useRef, useState } from "react";
+import { getChrome, type ChromePort } from "../shell/chrome-api";
+import {
+  PANEL_PORT_NAME,
+  PanelToWorkerSchema,
+  WorkerToPanelSchema,
+  createPrefixedId,
+  type PanelState,
+  type PanelToWorker,
+} from "../shell/protocol";
+import {
+  panelStateCopy,
+  panelStateReducer,
+  type PanelAction,
+} from "../shell/state";
+
+interface PageContext {
+  tabId: number | null;
+  title: string;
+  url: string;
+  signature?: string;
+}
+
+interface SnapshotInfo {
+  signature: string;
+  candidates: number;
+  bytes: number;
+  truncated: boolean;
+}
+
+const STATE_BUTTONS: Array<{
+  state: PanelState;
+  label: string;
+  action: PanelAction;
+}> = [
+  { state: "idle", label: "Idle", action: { type: "reset" } },
+  { state: "listening", label: "Listening", action: { type: "voice:start" } },
+  { state: "thinking", label: "Thinking", action: { type: "think" } },
+  { state: "speaking", label: "Speaking", action: { type: "speak" } },
+  { state: "error", label: "Error", action: { type: "error" } },
+  { state: "text-only", label: "Text only", action: { type: "text" } },
+];
+
+function postPanelMessage(port: ChromePort, message: PanelToWorker): boolean {
+  const parsed = PanelToWorkerSchema.safeParse(message);
+  if (!parsed.success) {
+    return false;
+  }
+  try {
+    port.postMessage(parsed.data);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function App() {
+  const [state, dispatch] = useReducer(panelStateReducer, "idle");
+  const [language, setLanguage] = useState<"hi" | "en">("en");
+  const [micConsent, setMicConsent] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [sentText, setSentText] = useState("");
+  const [sessionId] = useState(() => createPrefixedId("disha"));
+  const [context, setContext] = useState<PageContext>({
+    tabId: null,
+    title: "",
+    url: "",
+  });
+  const [snapshotInfo, setSnapshotInfo] = useState<SnapshotInfo | null>(null);
+  const [notice, setNotice] = useState("");
+  const [connectionAttempt, setConnectionAttempt] = useState(0);
+  const portRef = useRef<ChromePort | null>(null);
+  const connectedRef = useRef(false);
+  const reconnectAttemptsRef = useRef(0);
+
+  useEffect(() => {
+    let api;
+    try {
+      api = getChrome();
+    } catch {
+      setNotice("Chrome extension APIs are unavailable in this view.");
+      return;
+    }
+
+    let disposed = false;
+    const port = api.runtime.connect({ name: PANEL_PORT_NAME });
+    portRef.current = port;
+    connectedRef.current = true;
+
+    const onDisconnect = (): void => {
+      if (disposed) {
+        return;
+      }
+      connectedRef.current = false;
+      if (portRef.current === port) {
+        portRef.current = null;
+      }
+      if (reconnectAttemptsRef.current < 3) {
+        reconnectAttemptsRef.current += 1;
+        setConnectionAttempt((attempt) => attempt + 1);
+      } else {
+        setNotice("The background worker is unavailable. Reopen the panel to retry.");
+      }
+    };
+
+    const onMessage = (raw: unknown): void => {
+      const parsed = WorkerToPanelSchema.safeParse(raw);
+      if (!parsed.success) {
+        return;
+      }
+      const message = parsed.data;
+      if (message.type === "panel:context") {
+        reconnectAttemptsRef.current = 0;
+        setContext({
+          tabId: message.tabId,
+          title: message.title,
+          url: message.url,
+        });
+        return;
+      }
+      if (message.type === "panel:page-state") {
+        setContext((previous) => ({
+          ...previous,
+          signature: message.signature,
+          url: message.url,
+        }));
+        return;
+      }
+
+      const response = message.response;
+      if (!response.ok) {
+        setNotice(response.error.message);
+        setSnapshotInfo(null);
+        dispatch({ type: "error" });
+        return;
+      }
+      if (response.method !== "page_snapshot") {
+        return;
+      }
+      const parsedSnapshot = PageSnapshotResponseSchema.safeParse(response);
+      if (!parsedSnapshot.success) {
+        setNotice("The page returned an invalid snapshot.");
+        dispatch({ type: "error" });
+        return;
+      }
+      const snapshot = parsedSnapshot.data.snapshot;
+      setSnapshotInfo({
+        signature: snapshot.signature,
+        candidates: snapshot.candidates.length,
+        bytes: new TextEncoder().encode(JSON.stringify(snapshot)).length,
+        truncated: snapshot.truncated,
+      });
+      setNotice("");
+      dispatch({ type: "speak" });
+    };
+
+    port.onMessage.addListener(onMessage);
+    port.onDisconnect.addListener(onDisconnect);
+    postPanelMessage(port, { type: "panel:ready", sessionId });
+
+    return () => {
+      disposed = true;
+      port.onMessage.removeListener(onMessage);
+      port.onDisconnect.removeListener(onDisconnect);
+      connectedRef.current = false;
+      if (portRef.current === port) {
+        portRef.current = null;
+      }
+      port.disconnect();
+    };
+  }, [sessionId, connectionAttempt]);
+
+  useEffect(() => {
+    const port = portRef.current;
+    if (connectedRef.current && port) {
+      postPanelMessage(port, { type: "panel:state", sessionId, state });
+    }
+  }, [sessionId, state]);
+
+  const inspectPage = (): void => {
+    const port = portRef.current;
+    if (!connectedRef.current || !port) {
+      return;
+    }
+    const request = PageSnapshotRequestSchema.parse({
+      method: "page_snapshot",
+      disha_session_id: sessionId,
+      turnId: createPrefixedId("turn"),
+      reason: "Inspect the active page from the side panel",
+    });
+    dispatch({ type: "think" });
+    postPanelMessage(port, {
+      type: "panel:bridge",
+      sessionId,
+      requestId: createPrefixedId("req"),
+      request,
+    });
+  };
+
+  const sendText = (): void => {
+    const value = typed.trim();
+    if (!value) {
+      return;
+    }
+    setSentText(value);
+    setTyped("");
+    dispatch({ type: "text" });
+  };
+
+  const reset = (): void => {
+    setSentText("");
+    setTyped("");
+    setNotice("");
+    dispatch({ type: "reset" });
+  };
+
+  const copy = panelStateCopy(state, language);
+
+  return (
+    <main className="panel" data-state={state}>
+      <header className="header">
+        <div>
+          <h1>Disha</h1>
+          <p>Your guide on government websites</p>
+        </div>
+        <div className="language" aria-label="Language">
+          <button
+            type="button"
+            aria-pressed={language === "hi"}
+            onClick={() => setLanguage("hi")}
+          >
+            हिंदी
+          </button>
+          <button
+            type="button"
+            aria-pressed={language === "en"}
+            onClick={() => setLanguage("en")}
+          >
+            English
+          </button>
+        </div>
+      </header>
+
+      <section className="status" role="status" aria-live="polite" data-testid="panel-state">
+        <strong>{copy.title}</strong>
+        <span>{copy.detail}</span>
+      </section>
+
+      <section className="block">
+        <h2>State controls</h2>
+        <div className="state-grid">
+          {STATE_BUTTONS.map((item) => (
+            <button
+              key={item.state}
+              type="button"
+              aria-pressed={state === item.state}
+              onClick={() => dispatch(item.action)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="block">
+        <h2>Mic consent</h2>
+        <label className="consent">
+          <input
+            type="checkbox"
+            checked={micConsent}
+            onChange={(event) => setMicConsent(event.target.checked)}
+          />
+          <span>I allow Disha to use the microphone for this session.</span>
+        </label>
+        <div className="row">
+          <button
+            type="button"
+            disabled={!micConsent}
+            onClick={() => dispatch({ type: "voice:start" })}
+          >
+            Start voice
+          </button>
+          <button type="button" onClick={() => dispatch({ type: "voice:stop" })}>
+            Stop voice
+          </button>
+        </div>
+      </section>
+
+      <section className="block">
+        <h2>Type instead</h2>
+        <div className="row">
+          <input
+            aria-label="Type your question"
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            placeholder="e.g. Where is the status button?"
+          />
+          <button type="button" onClick={sendText}>
+            Send
+          </button>
+        </div>
+        {sentText ? (
+          <p className="sent" data-testid="sent-text">
+            You typed: {sentText}
+          </p>
+        ) : null}
+      </section>
+
+      <section className="block">
+        <h2>Page</h2>
+        <div className="row">
+          <button type="button" onClick={inspectPage}>
+            Inspect page
+          </button>
+          <button type="button" onClick={reset}>
+            Reset
+          </button>
+        </div>
+        <p className="page-name" data-testid="page-context">
+          {context.title || "No page detected"}
+        </p>
+        <p className="meta">
+          {snapshotInfo
+            ? `${snapshotInfo.candidates} candidates · ${snapshotInfo.bytes} bytes${snapshotInfo.truncated ? " · truncated" : ""}`
+            : "No snapshot yet"}
+        </p>
+        {context.signature ? (
+          <p className="meta">Signature {context.signature}</p>
+        ) : null}
+      </section>
+
+      {notice ? (
+        <p className="notice" role="alert">
+          {notice}
+        </p>
+      ) : null}
+
+      <footer className="footer">Session {sessionId.slice(0, 12)}</footer>
+    </main>
+  );
+}
