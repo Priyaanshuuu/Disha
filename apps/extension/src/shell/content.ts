@@ -146,12 +146,17 @@ export function startContent(
     if (!parsed.success) {
       return false;
     }
-    void handleBridge(parsed.data.request)
+    if (parsed.data.type === "content:cancel") {
+      clear();
+      return false;
+    }
+    const request = parsed.data.request;
+    void handleBridge(request)
       .then((response) => sendResponse(response))
       .catch(() =>
         sendResponse(
           bridgeError(
-            parsed.data.request,
+            request,
             "CONTENT_FAILED",
             "The page could not complete that request.",
           ),

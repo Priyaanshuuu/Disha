@@ -106,7 +106,7 @@ How one turn flows:
 3. Bolna's fast/front LLM calls a custom function such as `page_plan` or `page_snapshot`. The function is an HTTP call to **Next.js**, which relays it over a WebSocket to the side panel and then to the content script.
 4. The **strong reasoner** in Next.js reads the redacted live snapshot plus approved flow cards and returns zod-validated step JSON: `{ targetId, confidence, evidence, sayHi, sayEn }`. Low confidence → honest "not found".
 5. The fast/front LLM speaks only that verified result; the page shows the highlight. `pre_call_message` provides a sub-300 ms acknowledgement while reasoning runs.
-6. If the user interrupts, Bolna's engine/VAD stops playback; the client ducks audio locally, invalidates the old turn ID, re-reads the snapshot and starts the new turn.
+6. If the user interrupts, Bolna's engine/VAD stops playback; the client ducks audio locally, invalidates the old turn ID, cancels pending page work and clears stale highlights, then starts the new turn [implemented 30 Nov 2026; live 10-interruption drill pending].
 
 ---
 
@@ -119,7 +119,7 @@ How one turn flows:
 | Backend | **Next.js App Router** | `/api/bolna-session` mints sessions, `/api/page/*` are Bolna custom-function targets, WS hub relays to the panel, plus flows, crawl, dashboard and mock portal. No secret in the extension. | A small Express service |
 | Speech to text | **Soniox multilingual** for Hindi/English/Hinglish; **Sarvam `saaras:v4`** for its 12 Indic languages + keyterms | Soniox has native code-switching and per-token language ID; Sarvam v4 is the strongest Indi-focused option on Bolna [verified 29 Nov 2026]. | Other Bolna transcribers per language → text-only |
 | Text to speech | **Sarvam Bulbul v4 Flash / v3** inside Bolna | Indian voices, streaming; use v3 for Malayalam/Odia [verified 29 Nov 2026]. | Another Bolna TTS provider → captions-only with disclosure |
-| Turn-taking | **Bolna engine settings**: VAD, endpointing, interruption handling; client-side ducking in panel | Bolna handles turn detection in its runtime; we tune and measure rather than reimplement [verified]. | Push-to-talk button |
+| Turn-taking | **Bolna engine settings**: VAD, endpointing, interruption handling; Web Audio local-speech ducking in panel | Bolna handles turn detection in its runtime; we tune and measure rather than reimplement [verified]. The SDK has no local mic-level event, so ducking uses a second silent mic stream [implemented]. | Push-to-talk button |
 | Two-tier reasoning | **Fast/front LLM speaks; strong reasoner in Next.js returns zod JSON** | Fast acknowledgement via `pre_call_message`, verified step from strong model. Only one TTS owner avoids races [judgement]. | Single LLM with longer replies |
 | Page understanding | Compact **redacted element map** over HTTP/WS bridge, never raw DOM | Smaller context is faster and hallucinates less. The bridge is our own TS code. | Screenshots (explicitly cut) |
 | Crawling | **Live snapshot + polite offline crawl of 2–3 portals** | Live DOM handles logged-in state and drift; offline crawl builds hand-verified flow cards. Cards are hints, never authority. | Hand-written flow cards + mock portal if crawling is blocked |

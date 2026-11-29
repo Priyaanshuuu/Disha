@@ -45,7 +45,7 @@ Rules:
 
 - Turn authority lives in **our TypeScript state machine** keyed by `disha_session_id` + `turnId`. Bolna Web Call call state (`state-change`) is an input, not the only source of truth.
 - Every transition is logged with timestamp and IDs, never a transcript.
-- Barge-in from `SPEAKING` or `THINKING` invalidates `turnId`; late bridge results are discarded and no highlight is applied.
+- Barge-in from `SPEAKING` or `THINKING` invalidates `turnId`; late bridge results are discarded and no highlight is applied [implemented 30 Nov 2026 via panel turn reset, `content:cancel` and `POST /api/page/cancel`]. A coalesced local-mic detector drives ducking; live 10-interruption drill is still pending.
 - Only one TTS owner: the front LLM. The strong reasoner never speaks.
 - A page-signature change while `SPEAKING` is queued once until the turn ends.
 - `PROBLEM` never retries forever: three failed attempts → honest message and stop.

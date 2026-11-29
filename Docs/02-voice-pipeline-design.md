@@ -108,9 +108,10 @@ Rules:
 
 ## 5. Turn-taking, VAD and barge-in
 
-- Start of turn: Web Call SDK requests mic with AEC/NS/AGC on by default [verified]. Client-side ducking on `volume-level` / speech onset is F14 (P0).
-- End of turn: Bolna engine + transcriber endpointing. Prefer Soniox semantic endpointing for Hinglish; tune 400–500 ms for hesitant speakers.
-- Interruption: Bolna stops playback; the panel immediately ducks audio, invalidates the turn ID, and re-reads the snapshot. Test "रुको" vs "हाँ-हाँ" on the actual demo speakers.
+- Start of turn: Web Call SDK requests mic with AEC/NS/AGC on by default [verified]. The SDK's `volume-level` is the **remote/agent** level, so F14 ducking uses a second silent `getUserMedia` stream through Web Audio: sustained local speech (180 ms onset, 420 ms release) while the agent is loud ducks the SDK audio element to 0.18 [implemented 30 Nov 2026].
+- End of turn: Bolna engine + transcriber endpointing. The generator now derives `endpointing` from the language capability profile (`patient` → 450 ms for Hindi, `standard` → 300 ms for English) and accepts an explicit `endpointingMs` override [implemented].
+- Interruption: Bolna stops playback; the panel ducks audio, emits a coalesced `barge-in`, invalidates the current turn ID, ignores late panel snapshots, clears the page highlight, and calls `POST /api/page/cancel` so pending page tools fail with `INTERRUPTED` and late replies are dropped [implemented]. Bolna still owns actual TTS stop; the client cannot stop speech without hanging up.
+- Backchannel policy: `"हाँ-हाँ"`, `"हाँ जी"`, `"ok"` and `"yes"` are prompt/STT hints for continuation; `"रुको"`, `"रुकिए"`, `"stop"` and `"wait"` are immediate-stop hints. Step 12 already proved there is no in-call transcript event, so this is prompt/config-level guidance, not a browser-side classifier. Deterministic phrase tests pass; the live `"रुको"` vs `"हाँ-हाँ"` drill is still pending [honest gap].
 - If endpointing cuts speech mid-sentence, increase `endpointing`; do not add a second turn detector.
 - A hard per-turn timeout (~10 s) returns to idle with an honest message.
 

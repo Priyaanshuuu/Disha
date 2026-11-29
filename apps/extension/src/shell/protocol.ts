@@ -46,6 +46,14 @@ export const PanelToWorkerSchema = z.discriminatedUnion("type", [
       request: BridgeRequestSchema,
     })
     .strict(),
+  z
+    .object({
+      type: z.literal("panel:cancel"),
+      sessionId: z.string().min(1),
+      turnId: z.string().min(1).optional(),
+      reason: z.string().min(1).max(200),
+    })
+    .strict(),
 ]);
 
 export const WorkerToPanelSchema = z.discriminatedUnion("type", [
@@ -73,13 +81,23 @@ export const WorkerToPanelSchema = z.discriminatedUnion("type", [
     .strict(),
 ]);
 
-export const WorkerToContentSchema = z
-  .object({
-    type: z.literal("content:bridge"),
-    requestId: z.string().min(1),
-    request: BridgeRequestSchema,
-  })
-  .strict();
+export const WorkerToContentSchema = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("content:bridge"),
+      requestId: z.string().min(1),
+      request: BridgeRequestSchema,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("content:cancel"),
+      sessionId: z.string().min(1),
+      turnId: z.string().min(1).optional(),
+      reason: z.string().min(1).max(200),
+    })
+    .strict(),
+]);
 
 export const ContentToWorkerSchema = z.discriminatedUnion("type", [
   z

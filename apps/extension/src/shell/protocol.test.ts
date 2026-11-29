@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ContentToWorkerSchema,
   PanelToWorkerSchema,
+  WorkerToContentSchema,
   WorkerToPanelSchema,
   bridgeError,
   createPrefixedId,
@@ -19,6 +20,16 @@ describe("shell protocol", () => {
         turnId: "turn-1",
         reason: "Preview the page",
       },
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("accepts an interruption cancel message", () => {
+    const parsed = PanelToWorkerSchema.safeParse({
+      type: "panel:cancel",
+      sessionId: "disha-1",
+      turnId: "turn-1",
+      reason: "Caller interrupted",
     });
     expect(parsed.success).toBe(true);
   });
@@ -42,6 +53,13 @@ describe("shell protocol", () => {
         type: "content:state",
         signature: "abc123",
         url: "https://example.gov.in/status",
+      }).success,
+    ).toBe(true);
+    expect(
+      WorkerToContentSchema.safeParse({
+        type: "content:cancel",
+        sessionId: "disha-1",
+        reason: "Caller interrupted",
       }).success,
     ).toBe(true);
   });

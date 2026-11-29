@@ -1,3 +1,4 @@
+import { BACKCHANNEL_PHRASES, STOP_PHRASES } from "./interruption-policy";
 import { PageToolLanguageSchema, type PageToolLanguage } from "./page-tools";
 
 const commonRules = [
@@ -15,6 +16,8 @@ const commonRules = [
   "Never invent a target id, form value, status, reference number or department name.",
   "If a tool result says the page changed or a target was not found, say so plainly and offer to read it again.",
   "Hinglish is allowed when the caller mixes Hindi and English. Keep English labels in English.",
+  `Treat ${BACKCHANNEL_PHRASES.join(", ")} as acknowledgements: keep the current short turn going unless a stop phrase follows.`,
+  `Treat ${STOP_PHRASES.join(", ")} as an immediate stop request: stop speaking at once, call no more tools, and ask one short question.`,
 ].join("\n");
 
 const languageRules: Record<PageToolLanguage, string> = {

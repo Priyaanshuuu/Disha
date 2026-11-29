@@ -184,6 +184,33 @@ describe("startBackground", () => {
     controller.close();
   });
 
+  it("sends an interruption cancel to the active page", async () => {
+    const harness = createApi(null);
+    const controller = startBackground(harness.api);
+    const panel = createPort(PANEL_PORT_NAME);
+    harness.onConnect.emit(panel.port);
+    panel.emit({
+      type: "panel:cancel",
+      sessionId: "disha-1",
+      turnId: "turn-4",
+      reason: "Caller interrupted",
+    });
+    await flush();
+
+    expect(harness.tabMessages).toEqual([
+      {
+        tabId: 7,
+        message: {
+          type: "content:cancel",
+          sessionId: "disha-1",
+          turnId: "turn-4",
+          reason: "Caller interrupted",
+        },
+      },
+    ]);
+    controller.close();
+  });
+
   it("turns an invalid content response into a structured error", async () => {
     const harness = createApi({ unexpected: true });
     const controller = startBackground(harness.api);

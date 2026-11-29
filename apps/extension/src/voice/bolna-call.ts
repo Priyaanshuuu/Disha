@@ -5,6 +5,13 @@ import {
   type CallState,
   type ErrorCode,
 } from "@bolna/web-call";
+import {
+  createBrowserSpeechMonitor,
+  type CreateSpeechMonitor,
+  type DuckableAudio,
+  type SpeechMonitor,
+  type SpeechMonitorHandlers,
+} from "./ducking";
 
 export type VoiceClientEvent =
   | { type: "state-change"; state: CallState }
@@ -17,7 +24,9 @@ export type VoiceClientEvent =
       message: string;
       scope?: string;
     }
-  | { type: "volume-level"; level: number };
+  | { type: "volume-level"; level: number }
+  | { type: "barge-in"; source: "local-mic" }
+  | { type: "ducking"; active: boolean };
 
 export interface BolnaCallLike {
   on<K extends keyof BolnaWebCallEvents>(
@@ -46,7 +55,15 @@ export interface PanelVoiceClientOptions {
   language: "hi" | "en";
   createCall: CreateBolnaCall;
   onEvent: (event: VoiceClientEvent) => void;
+  audioElement?: DuckableAudio;
+  createAudioElement?: () => DuckableAudio;
+  createSpeechMonitor?: CreateSpeechMonitor;
 }
+
+const DUCKED_VOLUME = 0.18;
+const AGENT_SPEAKING_LEVEL = 0.02;
+const AGENT_SPEAKING_RECENCY_MS = 800;
+const BARGE_IN_COOLDOWN_MS = 1_000;
 
 /**
  * Thin, typed bridge from the SDK to our UI. The real call is created lazily so
@@ -56,6 +73,10 @@ export interface PanelVoiceClientOptions {
 export class PanelVoiceClient {
   private call: BolnaCallLike | null = null;
   private detachListeners: Array<() => void> = [];
+  private audio: DuckableAudio | null = null;
+  private monitor: SpeechMonitor | null = null;
+  private lastAgentSpeechAt = 0;
+  private lastBargeInAt = 0;
 
   constructor(private readonly options: PanelVoiceClientOptions) {}
 
@@ -67,9 +88,85 @@ export class PanelVoiceClient {
     return this.call?.getRunId() ?? null;
   }
 
+  private createAudioElement(): DuckableAudio {
+    if (this.options.audioElement) {
+      return this.options.audioElement;
+    }
+    if (this.options.createAudioElement) {
+      return this.options.createAudioElement();
+    }
+    if (typeof document !== "undefined" && document.createElement) {
+      const element = document.createElement("audio");
+      element.autoplay = true;
+      return element;
+    }
+    return { volume: 1 };
+  }
+
+  private restoreAudio(): void {
+    if (!this.audio || this.audio.volume === 1) {
+      return;
+    }
+    this.audio.volume = 1;
+    this.options.onEvent({ type: "ducking", active: false });
+  }
+
+  private stopMonitor(): void {
+    if (this.monitor) {
+      this.monitor.stop();
+      this.monitor = null;
+    }
+    this.lastAgentSpeechAt = 0;
+    this.restoreAudio();
+  }
+
+  private handleLocalSpeech(): void {
+    const agentSpeaking =
+      this.lastAgentSpeechAt > 0 &&
+      Date.now() - this.lastAgentSpeechAt < AGENT_SPEAKING_RECENCY_MS;
+    if (!agentSpeaking || !this.audio) {
+      return;
+    }
+
+    if (this.audio.volume !== DUCKED_VOLUME) {
+      this.audio.volume = DUCKED_VOLUME;
+      this.options.onEvent({ type: "ducking", active: true });
+    }
+
+    const now = Date.now();
+    if (now - this.lastBargeInAt < BARGE_IN_COOLDOWN_MS) {
+      return;
+    }
+    this.lastBargeInAt = now;
+    this.options.onEvent({ type: "barge-in", source: "local-mic" });
+  }
+
+  private startMonitor(): void {
+    const handlers: SpeechMonitorHandlers = {
+      onSpeech: () => this.handleLocalSpeech(),
+      onSilence: () => this.restoreAudio(),
+    };
+    const monitor = (
+      this.options.createSpeechMonitor ?? createBrowserSpeechMonitor
+    )(handlers);
+    this.monitor = monitor;
+    void monitor.start().catch(() => {
+      // Ducking is best-effort; a denied second mic stream must not fail the call.
+      if (this.monitor === monitor) {
+        this.monitor = null;
+      }
+    });
+  }
+
   async start(): Promise<void> {
+    const audio = this.createAudioElement();
+    audio.volume = 1;
+    this.audio = audio;
+    this.lastBargeInAt = 0;
+
     const call = this.options.createCall({
       sessionUrl: this.options.sessionUrl,
+      audioElement: audio as HTMLAudioElement,
     });
     this.call = call;
     this.detachListeners = [];
@@ -83,6 +180,9 @@ export class PanelVoiceClient {
     };
 
     attach("state-change", (state) => {
+      if (state === "ended" || state === "idle") {
+        this.stopMonitor();
+      }
       this.options.onEvent({ type: "state-change", state });
     });
     attach("media-permission", () => {
@@ -92,9 +192,11 @@ export class PanelVoiceClient {
       this.options.onEvent({ type: "call-start" });
     });
     attach("call-end", (info) => {
+      this.stopMonitor();
       this.options.onEvent({ type: "call-end", reason: info.reason });
     });
     attach("error", (error) => {
+      this.stopMonitor();
       this.options.onEvent({
         type: "error",
         code: error.code,
@@ -103,6 +205,9 @@ export class PanelVoiceClient {
       });
     });
     attach("volume-level", (level) => {
+      if (level > AGENT_SPEAKING_LEVEL) {
+        this.lastAgentSpeechAt = Date.now();
+      }
       this.options.onEvent({ type: "volume-level", level });
     });
 
@@ -112,16 +217,19 @@ export class PanelVoiceClient {
         agent_language: this.options.language,
       },
     });
+    this.startMonitor();
   }
 
   async stop(): Promise<void> {
     if (!this.call) {
       return;
     }
+    this.stopMonitor();
     await this.call.stop();
   }
 
   async dispose(): Promise<void> {
+    this.stopMonitor();
     if (!this.call) {
       return;
     }

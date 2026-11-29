@@ -3,13 +3,14 @@ import type {
   BolnaWebCallOptions,
   CallState,
 } from "@bolna/web-call";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   PanelVoiceClient,
   type BolnaCallLike,
   type CreateBolnaCall,
   type VoiceClientEvent,
 } from "./bolna-call";
+import type { SpeechMonitorHandlers } from "./ducking";
 
 type AnyListener = (...args: unknown[]) => void;
 
@@ -81,7 +82,13 @@ class FakeCall implements BolnaCallLike {
 
 function setup(language: "hi" | "en" = "hi") {
   const fake = new FakeCall();
+  const audio = { volume: 1 };
   let createdOptions: BolnaWebCallOptions | undefined;
+  let handlers: SpeechMonitorHandlers | null = null;
+  const monitor = {
+    start: vi.fn(async () => undefined),
+    stop: vi.fn(),
+  };
   const events: VoiceClientEvent[] = [];
   const createCall: CreateBolnaCall = (options) => {
     createdOptions = options;
@@ -93,8 +100,21 @@ function setup(language: "hi" | "en" = "hi") {
     language,
     createCall,
     onEvent: (event) => events.push(event),
+    audioElement: audio,
+    createSpeechMonitor: (nextHandlers) => {
+      handlers = nextHandlers;
+      return monitor;
+    },
   });
-  return { fake, client, events, options: () => createdOptions };
+  return {
+    fake,
+    client,
+    events,
+    audio,
+    monitor,
+    speech: () => handlers,
+    options: () => createdOptions,
+  };
 }
 
 describe("PanelVoiceClient", () => {
@@ -182,5 +202,71 @@ describe("PanelVoiceClient", () => {
 
     expect(fake.stopped).toBe(true);
     expect(events).not.toContainEqual({ type: "volume-level", level: 1 });
+  });
+
+  it("starts the speech monitor and passes a duckable audio element", async () => {
+    const { client, options, audio, monitor, speech } = setup();
+
+    await client.start();
+
+    expect(options()).toMatchObject({ audioElement: audio });
+    expect(monitor.start).toHaveBeenCalledTimes(1);
+    expect(speech()).not.toBeNull();
+  });
+
+  it("ducks agent audio and emits barge-in only when the agent is speaking", async () => {
+    const { client, fake, events, audio, speech } = setup();
+
+    await client.start();
+    fake.emit("volume-level", 0.5);
+    speech()!.onSpeech();
+
+    expect(audio.volume).toBe(0.18);
+    expect(events).toContainEqual({ type: "ducking", active: true });
+    expect(events).toContainEqual({ type: "barge-in", source: "local-mic" });
+
+    speech()!.onSilence();
+
+    expect(audio.volume).toBe(1);
+    expect(events).toContainEqual({ type: "ducking", active: false });
+  });
+
+  it("does not invalidate a turn when the caller speaks during silence", async () => {
+    const { client, fake, events, audio, speech } = setup();
+
+    await client.start();
+    fake.emit("volume-level", 0);
+    speech()!.onSpeech();
+
+    expect(audio.volume).toBe(1);
+    expect(events).not.toContainEqual({ type: "barge-in", source: "local-mic" });
+  });
+
+  it("cooldowns repeated barge-in events from one utterance", async () => {
+    const { client, fake, events, speech } = setup();
+
+    await client.start();
+    fake.emit("volume-level", 0.5);
+    speech()!.onSpeech();
+    speech()!.onSilence();
+    fake.emit("volume-level", 0.5);
+    speech()!.onSpeech();
+
+    expect(
+      events.filter((event) => event.type === "barge-in"),
+    ).toHaveLength(1);
+  });
+
+  it("restores audio and stops monitoring when the call ends", async () => {
+    const { client, fake, events, audio, monitor, speech } = setup();
+
+    await client.start();
+    fake.emit("volume-level", 0.5);
+    speech()!.onSpeech();
+    fake.emit("call-end", { reason: "remote-hangup" });
+
+    expect(audio.volume).toBe(1);
+    expect(monitor.stop).toHaveBeenCalledTimes(1);
+    expect(events).toContainEqual({ type: "ducking", active: false });
   });
 });

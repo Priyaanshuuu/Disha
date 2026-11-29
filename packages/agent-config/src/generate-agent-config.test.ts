@@ -27,6 +27,7 @@ describe("buildDishaAgentConfig", () => {
     expect(toolsConfig.transcriber.model).toBe("stt-rt-v6");
     expect(toolsConfig.transcriber.language).toBe("hi");
     expect(toolsConfig.transcriber.endpointing).toBe(450);
+    expect(task.task_config?.number_of_words_for_interruption).toBe(2);
     expect(toolsConfig.llm_agent.llm_config.temperature).toBe(1);
     expect(toolsConfig.synthesizer.provider_config.model).toBe(
       "bulbul:v4-flash",
@@ -72,6 +73,21 @@ describe("buildDishaAgentConfig", () => {
     expect(toolsConfig.transcriber.endpointing).toBe(250);
     expect(toolsConfig.synthesizer.provider_config.language).toBe("en");
     expect(config.agent_config.agent_welcome_message).toContain("Hello");
+  });
+
+  it("uses explicit endpointing and interruption tuning", () => {
+    const config = buildDishaAgentConfig({
+      ...baseInput,
+      endpointingMs: 350,
+      interruptionWords: 1,
+    });
+    const task = config.agent_config.tasks[0]!;
+
+    expect(task.tools_config.transcriber.endpointing).toBe(350);
+    expect(task.task_config?.number_of_words_for_interruption).toBe(1);
+    const prompt = config.agent_prompts.task_1.system_prompt;
+    expect(prompt).toContain("हाँ-हाँ");
+    expect(prompt).toContain("रुको");
   });
 
   it("accepts a local development API origin", () => {

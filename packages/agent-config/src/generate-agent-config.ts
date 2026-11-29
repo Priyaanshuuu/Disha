@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
   BolnaAgentConfigSchema,
+  getLanguageCapability,
   getTtsModel,
   type BolnaAgentConfig,
 } from "@disha/shared";
+import { STOP_PHRASES } from "./interruption-policy";
 import {
   ToolApiOriginSchema,
   buildPageToolset,
@@ -27,6 +29,7 @@ export const AgentConfigInputSchema = z
     voice: VoiceSelectionSchema,
     apiOrigin: ToolApiOriginSchema,
     endpointingMs: z.number().int().min(100).max(1000).optional(),
+    interruptionWords: z.number().int().min(1).max(5).optional(),
     maxTokens: z.number().int().positive().default(150),
     welcomeMessage: z.string().min(1).optional(),
   })
@@ -51,8 +54,16 @@ const domainKeywords = [
   "certificate",
 ].join(",");
 
+const interruptionKeywords = [...STOP_PHRASES, "हाँ-हाँ"].join(",");
+
 const transcriberContext =
   "Disha helps users navigate Indian government service pages using a redacted live page snapshot.";
+
+const ENDPOINTING_BY_PROFILE = {
+  fast: 250,
+  standard: 300,
+  patient: 450,
+} as const;
 
 /**
  * Produces the documented POST /v2/agent body. The caller must supply a
@@ -68,8 +79,11 @@ export function buildDishaAgentConfig(
     throw new Error(`No supported Bulbul TTS model for language: ${parsed.language}`);
   }
 
+  const endpointingProfile =
+    getLanguageCapability(parsed.language).endpointingProfile ?? "standard";
   const endpointingMs =
-    parsed.endpointingMs ?? (parsed.language === "hi" ? 450 : 300);
+    parsed.endpointingMs ?? ENDPOINTING_BY_PROFILE[endpointingProfile];
+  const interruptionWords = parsed.interruptionWords ?? 2;
   const apiOrigin = parsed.apiOrigin.replace(/\/+$/, "");
 
   return BolnaAgentConfigSchema.parse({
@@ -114,7 +128,7 @@ export function buildDishaAgentConfig(
               language: parsed.language,
               stream: true,
               endpointing: endpointingMs,
-              keywords: domainKeywords,
+              keywords: `${domainKeywords},${interruptionKeywords}`,
               context: transcriberContext,
               encoding: "linear16",
               sampling_rate: 16000,
@@ -129,7 +143,7 @@ export function buildDishaAgentConfig(
           task_config: {
             call_terminate: 300,
             hangup_after_silence: 10,
-            number_of_words_for_interruption: 2,
+            number_of_words_for_interruption: interruptionWords,
           },
         },
       ],

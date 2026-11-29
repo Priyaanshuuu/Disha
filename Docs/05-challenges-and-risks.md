@@ -9,8 +9,8 @@
 |---|---|---|---|---|
 | Live portal layout changes or session times out | High | High | Live element map + honest "not found"; never rely on a memorised selector | Mock portal + backup video |
 | CAPTCHA / OTP / login mid-flow | High | High | Stop and say "यह आप खुद करिए"; never solve or read it | Skip that step in the rehearsed flow |
-| Barge-in false positive on "हाँ/अच्छा" | Medium | High | Tune Bolna engine interruption/endpointing + per-turn cooldown; push-to-talk if needed | Push-to-talk button |
-| Barge-in missed on laptop speakers | Medium | High | Web Call SDK AEC + client-side ducking; test with speakers, not only headphones | Tell judges to use headphones |
+| Barge-in false positive on "हाँ/अच्छा" | Medium | High | Prompt/STT phrase policy + 1 s barge-in cooldown; tune Bolna `number_of_words_for_interruption`; push-to-talk if needed | Push-to-talk button |
+| Barge-in missed on laptop speakers | Medium | High | Web Call SDK AEC + Web Audio local-speech ducking; test with speakers, not only headphones | Tell judges to use headphones |
 | STT confuses script (Hindi in Urdu script, Indic in Latin) | Medium | Medium | Soniox multilingual code-switching, native-speaker bake-off, entity-aware prompt | Type-instead fallback |
 | TTS has no voice for a detected language | High (for ~11 of 22) | Medium | Capability matrix + captions-only with disclosure | Nearest voice with explicit disclosure |
 | Endpointing weak in a language | Medium | Medium | Tune Bolna `endpointing` per transcriber; choose Soniox semantic endpointing | Fixed 400–500 ms endpointing |
@@ -33,8 +33,8 @@ Government portals are the least stable part of the system. Treat every flow car
 
 ### Interruption quality
 This is the product's signature moment and the most likely thing to embarrass a live demo. Test on the actual laptop speakers with the actual browser tab. Record 10 attempts: 8 clean stops is the minimum claim. Watch for two distinct failures:
-- **False barge-in:** agent stops on a backchannel → tune Bolna engine interruption settings + boundary cooldown.
-- **Missed barge-in:** agent keeps talking → lower endpointing threshold slightly, enable client ducking, check Web Call SDK AEC.
+- **False barge-in:** agent stops on a backchannel → check the prompt/STT phrase policy, 1 s barge-in cooldown and `interruptionWords`; test `"हाँ-हाँ"` explicitly.
+- **Missed barge-in:** agent keeps talking → lower `endpointingMs` slightly, verify the local mic meter has permission, check Web Call SDK AEC.
 - **Two speakers racing:** never allow the strong reasoner to emit audio; only the front LLM owns TTS.
 
 ### Crawling ethics and limits

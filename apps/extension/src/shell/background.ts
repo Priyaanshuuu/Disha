@@ -93,12 +93,35 @@ export function startBackground(
     postToPanel({ type: "panel:bridge-response", requestId, response });
   };
 
+  const cancelPageHighlight = async (
+    message: Extract<PanelToWorker, { type: "panel:cancel" }>,
+  ): Promise<void> => {
+    await updateContext();
+    if (activeTabId === null) {
+      return;
+    }
+    await sendTabMessage(api, activeTabId, {
+      type: "content:cancel",
+      sessionId: message.sessionId,
+      ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
+      reason: message.reason,
+    });
+  };
+
   const handlePanelMessage = async (message: PanelToWorker): Promise<void> => {
     if (message.type === "panel:ready") {
       await updateContext();
       return;
     }
     if (message.type === "panel:state") {
+      return;
+    }
+    if (message.type === "panel:cancel") {
+      try {
+        await cancelPageHighlight(message);
+      } catch {
+        // Clearing a stale highlight is best-effort.
+      }
       return;
     }
     try {

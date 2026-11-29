@@ -167,6 +167,49 @@ describe("bridge hub", () => {
     });
   });
 
+  it("cancels pending turns and drops late replies after an interruption", () => {
+    const panel = new FakeHubSocket();
+    const caller = new FakeHubSocket();
+    hub.connect(panel);
+    hub.connect(caller);
+    panel.receive({ type: "panel_register", disha_session_id: "disha-a" });
+
+    caller.receive({
+      type: "invoke",
+      requestId: "req-1",
+      request: scrollRequest("disha-a", "turn-1"),
+    });
+    expect(hub.cancelSession("disha-a")).toBe(1);
+    expect(caller.messages[0]).toMatchObject({
+      requestId: "req-1",
+      response: { ok: false, error: { code: "INTERRUPTED" } },
+    });
+
+    panel.receive({
+      type: "response",
+      requestId: "req-1",
+      response: scrollResponse("disha-a", "turn-1"),
+    });
+    expect(caller.messages).toHaveLength(1);
+
+    const request2 = scrollRequest("disha-a", "turn-2");
+    caller.receive({ type: "invoke", requestId: "req-2", request: request2 });
+    expect(panel.messages).toContainEqual({
+      type: "bridge_request",
+      requestId: "req-2",
+      request: request2,
+    });
+    panel.receive({
+      type: "response",
+      requestId: "req-2",
+      response: scrollResponse("disha-a", "turn-2"),
+    });
+    expect(caller.messages[1]).toMatchObject({
+      requestId: "req-2",
+      response: { ok: true, turnId: "turn-2" },
+    });
+  });
+
   it("fails in-flight work on panel disconnect and routes after reconnect", () => {
     const panel1 = new FakeHubSocket();
     const panel2 = new FakeHubSocket();

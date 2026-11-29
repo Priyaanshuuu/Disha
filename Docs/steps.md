@@ -152,10 +152,11 @@ Evidence must be concrete: command name, pass/fail, and the exact manual observa
 - **Evidence (30 Nov 2026)**: Official Web Call docs list only six events and no transcript event. Installed `@bolna/web-call` v3.0.1 source and upstream `src/call.ts` / `src/events.ts` emit only `state-change`, `call-start`, `call-end`, `error`, `media-permission` and `volume-level`; the SDK does not enable a WebRTC data channel (`sessionDescriptionHandlerOptions` passes audio constraints only), so there is no undocumented browser-side caption path. The user chose the recommended reduced-captions option. The side panel now displays a bilingual disclosure, F2 is marked reduced scope in the product spec, and docs no longer claim live captions. Do not start Step 13 without explicit approval.
 
 #### Step 13 — Interruption, ducking and stale-turn cancel
-- [ ] Client ducking on speech onset; turn ID invalidated on interrupt.
-- [ ] Tune Bolna endpointing/interruption settings.
-- [ ] Backchannel test: "हाँ-हाँ" vs "रुको".
-- **Validate**: 10 laptop-speaker interruptions; ≥8 clean stops; no stale highlight/audio.
+- [x] Client ducking on speech onset; turn ID invalidated on interrupt `[implemented + deterministic]`.
+- [x] Tune Bolna endpointing/interruption settings `[implemented + deterministic]`.
+- [x] Backchannel test: "हाँ-हाँ" vs "रुको" `[deterministic phrase policy tested; live phrase drill pending]`.
+- **Validate**: 10 laptop-speaker interruptions; ≥8 clean stops; no stale highlight/audio. **[PENDING USER LIVE DRILL]**
+- **Evidence (30 Nov 2026)**: `typecheck` 4/4, `lint` 4/4, `test` 4/4 (`@disha/extension` 59/59, `@disha/web` 31/31, `@disha/agent-config` 16/16, `@disha/shared` 30/30), `build` 2/2. The SDK has no mic-level or transcript event, so ducking uses a separate Web Audio mic meter with a 180 ms onset / 420 ms release detector; it ducks the SDK-supplied audio element to 0.18 only while the remote `volume-level` says the agent is speaking, restores on silence/end, and emits a coalesced `barge-in` event. The panel invalidates its current turn, ignores late panel snapshots, clears the highlight through `panel:cancel` → `content:cancel`, and calls the new `POST /api/page/cancel` so the hub fails pending page tools with `INTERRUPTED` and drops late replies. Endpointing now comes from the language capability profile (hi patient 450 ms / en standard 300 ms) with explicit `endpointingMs` and `interruptionWords` overrides; stop/backchannel phrases are in the prompt and STT keyword hints. Deterministic tests cover speech detector timing, barge-in cooldown, cancel routing, hub interruption, the cancel route, and phrase classification. The built panel exposes `data-interruptions` and `data-ducked` plus a `Simulate interrupt` control. The remaining acceptance check is the user's 10-interruption laptop-speaker drill; do not start Step 14 until it passes and explicit approval is given.
 
 #### Step 14 — Language bake-off
 - [ ] Hinglish vs Soniox, Hindi vs Sarvam `saaras:v4`, one more Indic language, English.

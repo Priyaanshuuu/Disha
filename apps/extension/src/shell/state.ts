@@ -13,6 +13,7 @@ export type PanelAction =
   | { type: "voice:stop" }
   | { type: "call-state"; state: CallPanelState }
   | { type: "call-end" }
+  | { type: "interrupt" }
   | { type: "think" }
   | { type: "speak" }
   | { type: "error" }
@@ -89,6 +90,8 @@ export function panelStateReducer(
       return action.state === "active" ? "listening" : "idle";
     case "call-end":
       return "ended";
+    case "interrupt":
+      return "listening";
     case "think":
       return "thinking";
     case "speak":

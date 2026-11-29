@@ -28,6 +28,8 @@ export interface BridgeHub {
     timeoutMs?: number,
   ): Promise<BridgeResponse>;
   getPageState(dishaSessionId: string): PageStateEvent | undefined;
+  /** Invalidate every pending turn and reject late replies after a barge-in. */
+  cancelSession(dishaSessionId: string): number;
   close(): void;
 }
 
@@ -128,6 +130,28 @@ export function createBridgeHub(options: BridgeHubOptions = {}): BridgeHub {
         );
       }
     }
+  };
+
+  const cancelSession = (sessionId: string): number => {
+    if (closed) {
+      return 0;
+    }
+    // Bump the sequence so any late response is dropped even if its request
+    // has already been removed from the pending map.
+    latestSeq.set(sessionId, (latestSeq.get(sessionId) ?? 0) + 1);
+    let cancelled = 0;
+    for (const entry of [...pending.values()]) {
+      if (entry.sessionId !== sessionId) {
+        continue;
+      }
+      failPending(
+        entry,
+        "INTERRUPTED",
+        "The caller interrupted; this turn was cancelled.",
+      );
+      cancelled += 1;
+    }
+    return cancelled;
   };
 
   const unregisterPanel = (client: Client): void => {
@@ -369,6 +393,8 @@ export function createBridgeHub(options: BridgeHubOptions = {}): BridgeHub {
     getPageState(dishaSessionId) {
       return pageStates.get(dishaSessionId);
     },
+
+    cancelSession,
 
     close() {
       closed = true;

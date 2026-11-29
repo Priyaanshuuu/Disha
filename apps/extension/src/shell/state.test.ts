@@ -23,6 +23,7 @@ describe("panelStateReducer", () => {
       panelStateReducer("listening", { type: "call-state", state: "idle" }),
     ).toBe("idle");
     expect(panelStateReducer("listening", { type: "call-end" })).toBe("ended");
+    expect(panelStateReducer("speaking", { type: "interrupt" })).toBe("listening");
   });
 
   it("supports error, text-only and reset from any state", () => {

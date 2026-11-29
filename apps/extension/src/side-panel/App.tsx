@@ -24,6 +24,7 @@ import {
   createBolnaWebCall,
   type VoiceClientEvent,
 } from "../voice/bolna-call";
+import { createBrowserSpeechMonitor } from "../voice/ducking";
 import {
   callEndNotice,
   panelActionForCallEnd,
@@ -124,7 +125,11 @@ export function App() {
   const [callState, setCallState] = useState<CallState>("idle");
   const [callNotice, setCallNotice] = useState("");
   const [orbLevel, setOrbLevel] = useState(0);
+  const [ducked, setDucked] = useState(false);
+  const [interruptions, setInterruptions] = useState(0);
   const [runId, setRunId] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const currentTurnRef = useRef<string | null>(null);
   const portRef = useRef<ChromePort | null>(null);
   const connectedRef = useRef(false);
   const reconnectAttemptsRef = useRef(0);
@@ -201,6 +206,12 @@ export function App() {
         dispatch({ type: "error" });
         return;
       }
+      if (
+        currentTurnRef.current !== null &&
+        response.turnId !== currentTurnRef.current
+      ) {
+        return;
+      }
       const snapshot = parsedSnapshot.data.snapshot;
       setSnapshotInfo({
         signature: snapshot.signature,
@@ -245,6 +256,41 @@ export function App() {
     [],
   );
 
+  const cancelPageWork = (turnId?: string): void => {
+    const port = portRef.current;
+    if (connectedRef.current && port) {
+      postPanelMessage(port, {
+        type: "panel:cancel",
+        sessionId,
+        ...(turnId === undefined ? {} : { turnId }),
+        reason: "Caller interrupted stale page guidance.",
+      });
+    }
+    const origin = normalizeBackendOrigin(backendOriginInput);
+    void fetch(`${origin}/api/page/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        disha_session_id: sessionId,
+        ...(turnId === undefined ? {} : { turnId }),
+        reason: "Caller interrupted stale page guidance.",
+      }),
+    }).catch(() => undefined);
+  };
+
+  const handleBargeIn = (turnId?: string): void => {
+    currentTurnRef.current = null;
+    setSnapshotInfo(null);
+    setInterruptions((count) => count + 1);
+    setCallNotice(
+      language === "hi"
+        ? "व्यवधान मिला। पुराना पेज निर्देश रद्द कर दिया गया।"
+        : "Interruption detected. Stale page guidance was cancelled.",
+    );
+    dispatch({ type: "interrupt" });
+    cancelPageWork(turnId);
+  };
+
   const handleVoiceEvent = (event: VoiceClientEvent): void => {
     switch (event.type) {
       case "state-change":
@@ -280,6 +326,12 @@ export function App() {
       case "volume-level":
         setOrbLevel(event.level);
         return;
+      case "barge-in":
+        handleBargeIn();
+        return;
+      case "ducking":
+        setDucked(event.active);
+        return;
     }
   };
 
@@ -302,9 +354,11 @@ export function App() {
     }
 
     voiceErrorRef.current = false;
+    currentTurnRef.current = null;
     setNotice("");
     setCallNotice("");
     setOrbLevel(0);
+    setDucked(false);
     setRunId(null);
     setCallState("connecting");
     dispatch({ type: "call-state", state: "connecting" });
@@ -315,6 +369,8 @@ export function App() {
       language,
       createCall: createBolnaWebCall,
       onEvent: handleVoiceEvent,
+      audioElement: audioRef.current ?? undefined,
+      createSpeechMonitor: createBrowserSpeechMonitor,
     });
     voiceRef.current = client;
 
@@ -346,12 +402,14 @@ export function App() {
     if (!connectedRef.current || !port) {
       return;
     }
+    const turnId = createPrefixedId("turn");
     const request = PageSnapshotRequestSchema.parse({
       method: "page_snapshot",
       disha_session_id: sessionId,
-      turnId: createPrefixedId("turn"),
+      turnId,
       reason: "Inspect the active page from the side panel",
     });
+    currentTurnRef.current = turnId;
     dispatch({ type: "think" });
     postPanelMessage(port, {
       type: "panel:bridge",
@@ -372,6 +430,7 @@ export function App() {
   };
 
   const reset = (): void => {
+    currentTurnRef.current = null;
     setSentText("");
     setTyped("");
     setNotice("");
@@ -383,7 +442,8 @@ export function App() {
   const callInProgress = callState !== "idle" && callState !== "ended";
 
   return (
-    <main className="panel" data-state={state}>
+    <main className="panel" data-state={state} data-interruptions={interruptions}>
+      <audio ref={audioRef} aria-hidden="true" />
       <header className="header">
         <div>
           <h1>Disha</h1>
@@ -416,6 +476,7 @@ export function App() {
           <div
             className="orb"
             data-testid="voice-orb"
+            data-ducked={ducked}
             style={{ transform: `scale(${voiceOrbScale(orbLevel)})` }}
           />
           <span data-testid="call-state">{callState}</span>
@@ -472,6 +533,9 @@ export function App() {
             {callNotice}
           </p>
         ) : null}
+        <p className="meta" data-testid="interruption-state">
+          Interruptions {interruptions} · ducked {ducked ? "yes" : "no"}
+        </p>
       </section>
 
       <section className="block">
@@ -526,6 +590,13 @@ export function App() {
         <div className="row">
           <button type="button" onClick={inspectPage}>
             Inspect page
+          </button>
+          <button
+            type="button"
+            data-testid="simulate-interrupt"
+            onClick={() => handleBargeIn(currentTurnRef.current ?? undefined)}
+          >
+            Simulate interrupt
           </button>
           <button type="button" onClick={reset}>
             Reset
