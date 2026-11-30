@@ -2,8 +2,11 @@ import type { CallState } from "@bolna/web-call";
 import {
   PageSnapshotRequestSchema,
   PageSnapshotResponseSchema,
+  type TraceOutcome,
+  type TraceStage,
+  type TurnTraceEvent,
 } from "@disha/shared";
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { CAPTIONS_NOTICE } from "../shell/captions";
 import { getChrome, type ChromePort } from "../shell/chrome-api";
 import {
@@ -20,6 +23,18 @@ import {
   type PanelAction,
   type PanelLanguage,
 } from "../shell/state";
+import {
+  createTraceSink,
+  nextClientTurnId,
+  type CreateTraceEventInput,
+  type TraceSink,
+} from "../shell/trace";
+import { formatTraceSummary } from "../shell/trace-overlay";
+import {
+  createTurnStateMachine,
+  type TurnAction,
+  type TurnState,
+} from "../shell/turn-state";
 import {
   PanelVoiceClient,
   createBolnaWebCall,
@@ -129,13 +144,62 @@ export function App() {
   const [ducked, setDucked] = useState(false);
   const [interruptions, setInterruptions] = useState(0);
   const [runId, setRunId] = useState<string | null>(null);
+  const runIdRef = useRef<string | null>(null);
+  const [turnState, setTurnState] = useState<TurnState>("idle");
+  const [traceEvents, setTraceEvents] = useState<TurnTraceEvent[]>([]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const currentTurnRef = useRef<string | null>(null);
+  const turnMachineRef = useRef(createTurnStateMachine());
+  const traceSinkRef = useRef<{ origin: string; sink: TraceSink } | null>(null);
+  const inspectStartedAtRef = useRef<number | null>(null);
+  const lastAgentSpeechAtRef = useRef<number | null>(null);
   const portRef = useRef<ChromePort | null>(null);
   const connectedRef = useRef(false);
   const reconnectAttemptsRef = useRef(0);
   const voiceRef = useRef<PanelVoiceClient | null>(null);
   const voiceErrorRef = useRef(false);
+
+  useEffect(() => {
+    runIdRef.current = runId;
+  }, [runId]);
+
+  const emitTrace = useCallback(
+    (
+      stage: TraceStage,
+      outcome: TraceOutcome,
+      detail: string,
+      extra: Partial<CreateTraceEventInput> = {},
+    ): TurnTraceEvent => {
+      const origin = normalizeBackendOrigin(backendOriginInput);
+      if (!traceSinkRef.current || traceSinkRef.current.origin !== origin) {
+        traceSinkRef.current = { origin, sink: createTraceSink(origin) };
+      }
+      const event = traceSinkRef.current.sink.emit({
+        sessionId,
+        source: "side-panel",
+        stage,
+        outcome,
+        detail,
+        ...extra,
+      });
+      setTraceEvents((previous) => [...previous.slice(-59), event]);
+      return event;
+    },
+    [backendOriginInput, sessionId],
+  );
+
+  const transitionTurn = useCallback(
+    (action: TurnAction, detail: string): TurnState => {
+      const next = turnMachineRef.current.dispatch(action);
+      setTurnState(next);
+      emitTrace("state", "info", detail, {
+        turnId: currentTurnRef.current ?? undefined,
+        runId: runIdRef.current ?? undefined,
+      });
+      return next;
+    },
+    [emitTrace],
+  );
 
   useEffect(() => {
     let api;
@@ -192,10 +256,22 @@ export function App() {
       }
 
       const response = message.response;
+      const bridgeDurationMs =
+        inspectStartedAtRef.current === null
+          ? undefined
+          : performance.now() - inspectStartedAtRef.current;
       if (!response.ok) {
+        emitTrace("bridge", "failure", response.error.code, {
+          turnId: response.turnId,
+          method: response.method,
+          durationMs: bridgeDurationMs,
+          firstTry: false,
+        });
+        inspectStartedAtRef.current = null;
         setNotice(response.error.message);
         setSnapshotInfo(null);
         dispatch({ type: "error" });
+        transitionTurn({ type: "problem" }, "bridge-failure");
         return;
       }
       if (response.method !== "page_snapshot") {
@@ -203,8 +279,16 @@ export function App() {
       }
       const parsedSnapshot = PageSnapshotResponseSchema.safeParse(response);
       if (!parsedSnapshot.success) {
+        emitTrace("bridge", "failure", "invalid-snapshot", {
+          turnId: response.turnId,
+          method: response.method,
+          durationMs: bridgeDurationMs,
+          firstTry: false,
+        });
+        inspectStartedAtRef.current = null;
         setNotice("The page returned an invalid snapshot.");
         dispatch({ type: "error" });
+        transitionTurn({ type: "problem" }, "invalid-snapshot");
         return;
       }
       if (
@@ -213,6 +297,13 @@ export function App() {
       ) {
         return;
       }
+      emitTrace("bridge", "success", "live-snapshot-ok", {
+        turnId: response.turnId,
+        method: "page_snapshot",
+        durationMs: bridgeDurationMs,
+        firstTry: true,
+      });
+      inspectStartedAtRef.current = null;
       const snapshot = parsedSnapshot.data.snapshot;
       setSnapshotInfo({
         signature: snapshot.signature,
@@ -222,6 +313,7 @@ export function App() {
       });
       setNotice("");
       dispatch({ type: "speak" });
+      transitionTurn({ type: "target-shown" }, "target-verified");
     };
 
     port.onMessage.addListener(onMessage);
@@ -242,7 +334,13 @@ export function App() {
       }
       port.disconnect();
     };
-  }, [sessionId, connectionAttempt, backendOrigin]);
+  }, [
+    sessionId,
+    connectionAttempt,
+    backendOrigin,
+    emitTrace,
+    transitionTurn,
+  ]);
 
   useEffect(() => {
     const port = portRef.current;
@@ -284,6 +382,24 @@ export function App() {
   };
 
   const handleBargeIn = (turnId?: string): void => {
+    const stoppedAfterMs =
+      lastAgentSpeechAtRef.current === null
+        ? undefined
+        : Date.now() - lastAgentSpeechAtRef.current;
+    emitTrace(
+      "interrupt",
+      stoppedAfterMs === undefined || stoppedAfterMs < 1000
+        ? "success"
+        : "failure",
+      "local-mic-barge-in",
+      {
+        ...(turnId === undefined ? {} : { turnId }),
+        ...(stoppedAfterMs === undefined ? {} : { durationMs: stoppedAfterMs }),
+        ...(runIdRef.current === null ? {} : { runId: runIdRef.current }),
+      },
+    );
+    lastAgentSpeechAtRef.current = null;
+    transitionTurn({ type: "barge-in" }, "barge-in");
     currentTurnRef.current = null;
     setSnapshotInfo(null);
     setInterruptions((count) => count + 1);
@@ -302,28 +418,52 @@ export function App() {
     switch (event.type) {
       case "state-change":
         setCallState(event.state);
+        emitTrace("call", "info", `sdk-state-${event.state}`, {
+          ...(runIdRef.current === null ? {} : { runId: runIdRef.current }),
+        });
         // A failed start emits `error`, then a `state-change` to `ended`.
         // Keep the honest error state visible instead of overwriting it.
         if (event.state === "ended" && voiceErrorRef.current) {
           return;
         }
+        if (event.state === "ended") {
+          transitionTurn({ type: "call-end" }, "call-ended");
+        }
         dispatch(panelActionForCallState(event.state));
         return;
       case "media-permission":
+        emitTrace("call", "success", "microphone-ready");
         setCallNotice("Microphone ready. You can speak now.");
         return;
-      case "call-start":
+      case "call-start": {
+        const startedRunId = voiceRef.current?.runId ?? null;
         setCallNotice("");
-        setRunId(voiceRef.current?.runId ?? null);
+        runIdRef.current = startedRunId;
+        setRunId(startedRunId);
+        emitTrace("call", "success", "web-call-started", {
+          ...(startedRunId === null ? {} : { runId: startedRunId }),
+        });
+        emitTrace("stt", "unavailable", "web-call-sdk-does-not-expose-stt-timing");
+        emitTrace("ack", "unavailable", "web-call-sdk-does-not-expose-pre-call-message");
+        emitTrace("tts", "unavailable", "web-call-sdk-does-not-expose-first-audio");
         dispatch({ type: "call-state", state: "active" });
         return;
+      }
       case "call-end":
+        emitTrace("call", "info", `call-end-${event.reason}`, {
+          ...(runIdRef.current === null ? {} : { runId: runIdRef.current }),
+        });
+        transitionTurn({ type: "call-end" }, "call-ended");
         setCallState("ended");
         setOrbLevel(0);
         setCallNotice(callEndNotice(event.reason));
         dispatch(panelActionForCallEnd());
         return;
       case "error":
+        emitTrace("fallback", "failure", event.code, {
+          ...(runIdRef.current === null ? {} : { runId: runIdRef.current }),
+        });
+        transitionTurn({ type: "problem" }, `voice-error-${event.code}`);
         voiceErrorRef.current = true;
         setCallState("ended");
         setOrbLevel(0);
@@ -331,6 +471,9 @@ export function App() {
         dispatch(panelActionForVoiceError());
         return;
       case "volume-level":
+        if (event.level > 0.02) {
+          lastAgentSpeechAtRef.current = Date.now();
+        }
         setOrbLevel(event.level);
         return;
       case "barge-in":
@@ -366,9 +509,13 @@ export function App() {
     setCallNotice("");
     setOrbLevel(0);
     setDucked(false);
+    runIdRef.current = null;
     setRunId(null);
     setCallState("connecting");
     dispatch({ type: "call-state", state: "connecting" });
+    setTurnState(turnMachineRef.current.reset());
+    emitTrace("call", "start", "voice-start-requested");
+    transitionTurn({ type: "start" }, "voice-start");
 
     const client = new PanelVoiceClient({
       sessionUrl: `${origin}/api/bolna-session`,
@@ -411,7 +558,7 @@ export function App() {
     if (!connectedRef.current || !port) {
       return;
     }
-    const turnId = createPrefixedId("turn");
+    const turnId = nextClientTurnId();
     const request = PageSnapshotRequestSchema.parse({
       method: "page_snapshot",
       disha_session_id: sessionId,
@@ -419,7 +566,13 @@ export function App() {
       reason: "Inspect the active page from the side panel",
     });
     currentTurnRef.current = turnId;
+    inspectStartedAtRef.current = performance.now();
+    emitTrace("bridge", "start", "page-snapshot-request", {
+      turnId,
+      method: "page_snapshot",
+    });
     dispatch({ type: "think" });
+    transitionTurn({ type: "turn-committed" }, "page-snapshot-requested");
     postPanelMessage(port, {
       type: "panel:bridge",
       sessionId,
@@ -440,10 +593,14 @@ export function App() {
 
   const reset = (): void => {
     currentTurnRef.current = null;
+    inspectStartedAtRef.current = null;
+    lastAgentSpeechAtRef.current = null;
     setSentText("");
     setTyped("");
     setNotice("");
     dispatch({ type: "reset" });
+    setTurnState(turnMachineRef.current.reset());
+    emitTrace("state", "info", "panel-reset");
   };
 
   const copy = panelStateCopy(state, language);
@@ -454,7 +611,12 @@ export function App() {
   );
 
   return (
-    <main className="panel" data-state={state} data-interruptions={interruptions}>
+    <main
+      className="panel"
+      data-state={state}
+      data-turn-state={turnState}
+      data-interruptions={interruptions}
+    >
       <audio ref={audioRef} aria-hidden="true" />
       <header className="header">
         <div>
@@ -646,6 +808,24 @@ export function App() {
           {notice}
         </p>
       ) : null}
+
+      <details className="block" data-testid="dev-trace-overlay">
+        <summary>Dev trace</summary>
+        <p className="meta" data-testid="turn-state">
+          Turn {turnState}
+        </p>
+        <pre className="meta" data-testid="trace-summary">
+          {formatTraceSummary(traceEvents)}
+        </pre>
+        <ul className="meta" data-testid="trace-events">
+          {traceEvents.slice(-8).map((event) => (
+            <li key={`${event.ts}-${event.stage}-${event.turnId}`}>
+              {event.stage} · {event.outcome}
+              {event.durationMs === undefined ? "" : ` · ${Math.round(event.durationMs)} ms`}
+            </li>
+          ))}
+        </ul>
+      </details>
 
       <footer className="footer">Session {sessionId.slice(0, 12)}</footer>
     </main>

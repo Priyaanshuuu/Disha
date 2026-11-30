@@ -7,7 +7,9 @@ import {
   buildPagePlanRequestLog,
   buildPagePlanResponseLog,
   buildPagePlanUnavailableLog,
+  buildTraceEvent,
   writeAgentLog,
+  writeTraceLog,
 } from "../../../../lib/agent-telemetry";
 import {
   createNotFoundPlan,
@@ -58,6 +60,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const body = parsedBody.data;
   const turnId = resolvedTurnId(body);
+  const bridgeStartedAt = performance.now();
   const snapshotResponse = await invokePageTool(
     toPageSnapshotRequest(
       {
@@ -67,6 +70,21 @@ export async function POST(request: Request): Promise<Response> {
       },
       turnId,
     ),
+  );
+  const bridgeDurationMs = Math.round(performance.now() - bridgeStartedAt);
+  writeTraceLog(
+    buildTraceEvent({
+      dishaSessionId: body.disha_session_id,
+      turnId,
+      stage: "bridge",
+      outcome: snapshotResponse.ok ? "success" : "failure",
+      source: "bolna-page-plan",
+      method: "page_snapshot",
+      durationMs: bridgeDurationMs,
+      detail: snapshotResponse.ok
+        ? "live-snapshot-ok"
+        : snapshotResponse.error.code,
+    }),
   );
   const snapshot = BridgeResponseSchema.safeParse(snapshotResponse);
   if (
@@ -92,6 +110,18 @@ export async function POST(request: Request): Promise<Response> {
         Math.round(performance.now() - startedAt),
       ),
     );
+    writeTraceLog(
+      buildTraceEvent({
+        dishaSessionId: body.disha_session_id,
+        turnId,
+        stage: "fallback",
+        outcome: "failure",
+        source: "bolna-page-plan",
+        method: "page_plan",
+        durationMs: Math.round(performance.now() - startedAt),
+        detail: "snapshot-unavailable",
+      }),
+    );
     return planResponse(plan, "snapshot-unavailable");
   }
 
@@ -115,7 +145,24 @@ export async function POST(request: Request): Promise<Response> {
     buildPagePlanRequestLog(planInput, "bolna-page-plan", selection.drift),
   );
 
+  const reasonerStartedAt = performance.now();
   const result = await planPage(planInput, readReasonerConfig());
+  const reasonerDurationMs = Math.round(performance.now() - reasonerStartedAt);
+  writeTraceLog(
+    buildTraceEvent({
+      dishaSessionId: body.disha_session_id,
+      turnId,
+      stage: "reasoner",
+      outcome: result.plan.notFound === true ? "failure" : "success",
+      source: "bolna-page-plan",
+      method: "page_plan",
+      durationMs: reasonerDurationMs,
+      confidence: result.plan.confidence,
+      firstTry: result.plan.notFound !== true,
+      cacheHit: result.cacheHit,
+      detail: result.reason,
+    }),
+  );
   writeAgentLog(
     buildPagePlanResponseLog(
       planInput,
@@ -126,6 +173,21 @@ export async function POST(request: Request): Promise<Response> {
       Math.round(performance.now() - startedAt),
       selection.drift,
     ),
+  );
+
+  writeTraceLog(
+    buildTraceEvent({
+      dishaSessionId: body.disha_session_id,
+      turnId,
+      stage: "answer",
+      outcome: result.plan.notFound === true ? "failure" : "success",
+      source: "bolna-page-plan",
+      method: "page_plan",
+      durationMs: Math.round(performance.now() - startedAt),
+      confidence: result.plan.confidence,
+      firstTry: result.plan.notFound !== true,
+      detail: "server-verified-answer-total",
+    }),
   );
 
   return planResponse(

@@ -129,15 +129,26 @@ For each, store: audio file, expected transcript, expected language, expected in
 - ack p50 and answer p50/p95 from trace;
 - interruption stops speech within 1 s.
 
-## 7. Results table (fill during Step 16)
+## 7. Results table (Step 16 deterministic fixtures)
 
-| Run | Flow success | First-try element | Barge-in | Ack p50 | Answer p50 / p95 | Notes |
-|---|---:|---:|---:|---:|---:|---|
-| 1 | | | | | | |
-| 2 | | | | | | |
-| …10 | | | | | | |
+> These are **fixture** numbers, not a live Bolna rehearsal. `audioFile` is `null` for all ten cases until the demo laptop/mic setup is recorded. Full per-run detail: `evals/step16-rehearsal.md`.
 
-Aggregate and paste final numbers into `README.md §8` only if they meet the SLOs. If a metric fails, report the actual number rather than hiding it.
+| Run | Case | Flow success | First-try element | Barge-in | Ack ms | Answer ms | Notes |
+|---:|---|---:|---:|---:|---:|---:|---|
+| 1 | hi-status-en-label | yes | yes | — | 120 | 900 | English label preserved |
+| 2 | hi-address | yes | yes | — | 140 | 1000 | Hindi |
+| 3 | hi-mobile | yes | yes | — | 160 | 1100 | Hindi |
+| 4 | hinglish-status | yes | yes | — | 180 | 1200 | Code mixing |
+| 5 | hinglish-address | yes | yes | — | 200 | 1300 | Code mixing |
+| 6 | hinglish-name | yes | no | — | 220 | 1400 | Fixture first-try miss |
+| 7 | en-status | yes | yes | — | 240 | 1500 | English |
+| 8 | en-address | yes | yes | — | 260 | 1600 | English |
+| 9 | soft-noisy | no | yes | — | 280 | 1700 | Fixture flow failure |
+| 10 | interrupt-hinglish | yes | yes | 700 ms | 300 | 1800 | Single interruption fixture |
+
+Aggregate fixture result: flow completion **9/10**, first-try element **9/10**, barge-in **1/1** under 1 s, ack p50 **200 ms**, answer p50 **1300 ms**, answer p95 **1800 ms**, mean transcript error rate **0.03**, Latin label preservation **9/10**, language correctness **10/10**, sensitive value hits **0**.
+
+Do not paste these fixture numbers into `Docs/README.md §8` as live evidence. The ≥8/10 barge-in SLO needs ten real interruption attempts; ack and TTS timing need a Bolna webhook/debug hook that the installed Web Call SDK does not expose. If a future metric fails, report the actual number rather than hiding it.
 
 ## 8. Go/no-go gate
 

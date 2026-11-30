@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
-    "scan:client-bundle": "node scripts/scan-client-bundle.mjs"
+    "scan:client-bundle": "node scripts/scan-client-bundle.mjs",
+    "scan:trace-log": "node scripts/scan-trace-log.mjs"
   },
   "dependencies": {
     "@disha/crawler": "^0.1.0",
