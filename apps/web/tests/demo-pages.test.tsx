@@ -11,6 +11,8 @@ describe("Step 18 demo surfaces", () => {
     const html = renderToStaticMarkup(<Home />);
 
     expect(html).toContain('data-testid="demo-console"');
+    expect(html).toContain('data-testid="key-notice"');
+    expect(html).toContain("key not set");
     expect(html).toContain('data-testid="flow-uidai-check-update-status"');
     expect(html).toContain('data-testid="flow-mock-check-status"');
     expect(html).toContain('data-testid="offline-fallback-link"');

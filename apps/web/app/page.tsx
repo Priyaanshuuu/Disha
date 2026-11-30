@@ -43,6 +43,15 @@ export default function Home() {
         or fills sensitive fields for you.
       </p>
 
+      <section aria-labelledby="keys-heading" data-testid="key-notice">
+        <h2 id="keys-heading">Runs without secret keys</h2>
+        <p>
+          The main screen starts with no API keys. Live voice and strong
+          reasoning are optional; if their keys are absent, those features show
+          a &ldquo;key not set&rdquo; message and the offline demo still works.
+        </p>
+      </section>
+
       <section aria-labelledby="flows-heading">
         <h2 id="flows-heading">Two approved flows</h2>
         <p>

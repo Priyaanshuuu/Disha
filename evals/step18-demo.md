@@ -1,6 +1,6 @@
 # Step 18 — Demo hardening evidence
 
-> 30 Nov 2026. Status: **PARTIAL**. Code, local fallback, talk track and evidence matrix are deterministic artifacts. Recorded video, two full cold-start runs, live hosted-agent rehearsal and live judge Q&A checking are **not** evidenced here.
+> 30 Nov 2026. Evidence status: **PARTIAL**. Gate status: **Step 18 approved by the user on 30 Nov 2026**. Code, local fallback, talk track and evidence matrix are deterministic artifacts. Recorded video, two full cold-start runs, live hosted-agent rehearsal and live judge Q&A checking are **not** evidenced here and are not made live claims by the approval.
 
 ## Two approved flows
 
