@@ -14,7 +14,7 @@ export const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const;
 
 const turnIdInput = z.string().max(128).optional();
 const elementId = z.string().min(1).max(128);
-const PageToolLanguageSchema = z.enum(["hi", "en"]);
+const PageToolLanguageSchema = z.enum(["hi", "en", "bn"]);
 const ScrollBlockSchema = z.enum(["start", "center", "end", "nearest"]);
 
 /**

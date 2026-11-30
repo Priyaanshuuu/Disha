@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "generatedAt": "2026-11-30T06:00:06.000Z",
+  "pages": [
+    {
+      "url": "https://uidai.gov.in/",
+      "crawledAt": "2026-11-30T06:03:00.000Z",
+      "httpStatus": 200,
+      "robotsRule": "User-agent: * (no Disallow rules observed 30 Nov 2026)",
+      "signature": "uidai-home-2026-11-30",
+      "candidates": [
+        {
+          "id": "uidai-home-check-update-status",
+          "role": "link",
+          "name": "Check Update Status",
+          "selector": "a[href*=\"CheckAadhaarStatus\"]",
+          "visible": true,
+          "bbox": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "interactive": true,
+          "sensitive": false
+        },
+        {
+          "id": "uidai-home-check-aadhaar-status",
+          "role": "link",
+          "name": "Check Aadhaar Status",
+          "selector": "a[href*=\"check-aadhaar-validity\"]",
+          "visible": true,
+          "bbox": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "interactive": true,
+          "sensitive": false
+        },
+        {
+          "id": "uidai-home-view-all-services",
+          "role": "link",
+          "name": "View All Services",
+          "selector": "a",
+          "visible": true,
+          "bbox": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "interactive": true,
+          "sensitive": false
+        }
+      ],
+      "headings": [
+        "Aadhaar App",
+        "Access Aadhaar Services",
+        "Aadhaar Services",
+        "Need help with Aadhaar?"
+      ],
+      "forms": [],
+      "links": [
+        "https://myaadhaarbeta.uidai.gov.in/CheckAadhaarStatus/en",
+        "https://myaadhaarbeta.uidai.gov.in/check-aadhaar-validity/en",
+        "https://myaadhaarbeta.uidai.gov.in/",
+        "https://uidai.gov.in/aadhaar-online-services"
+      ],
+      "diff": "new"
+    },
+    {
+      "url": "https://uidai.gov.in/aadhaar-online-services",
+      "crawledAt": "2026-11-30T06:05:00.000Z",
+      "httpStatus": 200,
+      "robotsRule": "User-agent: * (no Disallow rules observed 30 Nov 2026)",
+      "signature": "uidai-online-services-2026-11-30",
+      "candidates": [
+        {
+          "id": "uidai-services-check-status",
+          "role": "link",
+          "name": "Check Aadhaar Status",
+          "selector": "a[href*=\"check-aadhaar-validity\"]",
+          "visible": true,
+          "bbox": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "interactive": true,
+          "sensitive": false
+        }
+      ],
+      "headings": [
+        "Aadhaar Services"
+      ],
+      "forms": [],
+      "links": [
+        "https://myaadhaarbeta.uidai.gov.in/check-aadhaar-validity/en"
+      ],
+      "diff": "new"
+    },
+    {
+      "url": "http://127.0.0.1:3000/mock-portal",
+      "crawledAt": "2026-11-30T06:07:00.000Z",
+      "httpStatus": 200,
+      "robotsRule": "local mock portal; no external request made",
+      "signature": "mock-portal-v1",
+      "candidates": [
+        {
+          "id": "mock-status-button",
+          "role": "button",
+          "name": "Check status",
+          "selector": "button",
+          "visible": true,
+          "bbox": [
+            120,
+            330,
+            150,
+            40
+          ],
+          "interactive": true,
+          "sensitive": false
+        },
+        {
+          "id": "mock-aadhaar-input",
+          "role": "textbox",
+          "name": "Aadhaar number",
+          "selector": "input[name=\"aadhaarNumber\"]",
+          "visible": true,
+          "bbox": [
+            120,
+            220,
+            280,
+            36
+          ],
+          "interactive": true,
+          "sensitive": true
+        }
+      ],
+      "headings": [
+        "Application status"
+      ],
+      "forms": [
+        {
+          "name": "status-check",
+          "fieldCount": 1,
+          "sensitiveFieldCount": 1,
+          "submitLabel": "Check status"
+        }
+      ],
+      "links": [],
+      "diff": "new"
+    }
+  ]
+}

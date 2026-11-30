@@ -89,6 +89,9 @@ function createApi(tabReply: unknown) {
         callback?.(tabReply);
       },
     },
+    scripting: {
+      executeScript: vi.fn(async () => undefined),
+    },
   };
 
   return {
@@ -239,6 +242,110 @@ describe("startBackground", () => {
     ) as { response: { ok: boolean; error: { code: string } } };
     expect(bridgeMessage.response.ok).toBe(false);
     expect(bridgeMessage.response.error.code).toBe("INVALID_CONTENT_RESPONSE");
+    controller.close();
+  });
+
+  it("registers the panel with the backend hub and answers a hub request", async () => {
+    const response = {
+      ok: true,
+      method: "page_snapshot",
+      disha_session_id: "disha-1",
+      turnId: "turn-1",
+      snapshot: redactedSnapshotFixture,
+    };
+    const harness = createApi(response);
+    const sent: string[] = [];
+    const open = createEvent<[]>();
+    const message = createEvent<[string]>();
+    const socket = {
+      send: (value: string) => sent.push(value),
+      close: () => undefined,
+      onOpen: open.addListener,
+      onMessage: message.addListener,
+      onClose: createEvent<[]>().addListener,
+      onError: createEvent<[]>().addListener,
+    };
+    const controller = startBackground(harness.api, {
+      createBackendSocket: () => socket,
+    });
+    const panel = createPort(PANEL_PORT_NAME);
+    harness.onConnect.emit(panel.port);
+    panel.emit({
+      type: "panel:ready",
+      sessionId: "disha-1",
+      backendOrigin: "http://localhost:3000",
+    });
+    await flush();
+    open.emit();
+    await flush();
+
+    expect(JSON.parse(sent[0] ?? "{}")).toEqual({
+      type: "panel_register",
+      disha_session_id: "disha-1",
+    });
+
+    message.emit(
+      JSON.stringify({
+        type: "bridge_request",
+        requestId: "http-1",
+        request: {
+          method: "page_snapshot",
+          disha_session_id: "disha-1",
+          turnId: "turn-1",
+          reason: "Look at the page",
+        },
+      }),
+    );
+    await flush();
+    await flush();
+
+    expect(JSON.parse(sent[1] ?? "{}")).toEqual({
+      type: "response",
+      requestId: "http-1",
+      response,
+    });
+    controller.close();
+  });
+
+  it("injects the content script once when the active page does not answer", async () => {
+    const response = {
+      ok: true,
+      method: "page_snapshot",
+      disha_session_id: "disha-1",
+      turnId: "turn-1",
+      snapshot: redactedSnapshotFixture,
+    };
+    const harness = createApi(null);
+    let attempts = 0;
+    harness.api.tabs.sendMessage = (_tabId, _message, callback) => {
+      attempts += 1;
+      callback?.(attempts === 1 ? null : response);
+    };
+    const controller = startBackground(harness.api);
+    const panel = createPort(PANEL_PORT_NAME);
+    harness.onConnect.emit(panel.port);
+    panel.emit({
+      type: "panel:bridge",
+      sessionId: "disha-1",
+      requestId: "req-inject",
+      request: {
+        method: "page_snapshot",
+        disha_session_id: "disha-1",
+        turnId: "turn-1",
+        reason: "Inspect the active page from the side panel",
+      },
+    });
+    await flush();
+
+    expect(harness.api.scripting?.executeScript).toHaveBeenCalledWith({
+      target: { tabId: 7 },
+      files: ["content.js"],
+    });
+    expect(panel.posted).toContainEqual({
+      type: "panel:bridge-response",
+      requestId: "req-inject",
+      response,
+    });
     controller.close();
   });
 });

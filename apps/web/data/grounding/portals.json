@@ -1,0 +1,26 @@
+[
+  {
+    "portal": "UIDAI",
+    "startUrl": "https://uidai.gov.in/",
+    "allowedHosts": [
+      "uidai.gov.in",
+      "*.uidai.gov.in"
+    ],
+    "userAgent": "DishaCrawler/0.1 (UIDAI public pages; no form submission; no credentials)",
+    "maxDepth": 1,
+    "maxPages": 3,
+    "minDelayMs": 2000
+  },
+  {
+    "portal": "Disha Mock Portal",
+    "startUrl": "http://127.0.0.1:3000/mock-portal",
+    "allowedHosts": [
+      "127.0.0.1",
+      "localhost"
+    ],
+    "userAgent": "DishaCrawler/0.1 (local mock portal; no form submission; no credentials)",
+    "maxDepth": 1,
+    "maxPages": 2,
+    "minDelayMs": 2000
+  }
+]

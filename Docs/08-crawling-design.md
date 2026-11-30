@@ -58,7 +58,7 @@ Trigger (Next.js /api/crawl, manual button in dashboard)
    └─ 9. Store with provenance, expose /api/flows and dashboard review
 ```
 
-Tool choice: **Crawlee** (TypeScript, Apache-2.0, `respectRobotsTxtFile`) + Playwright, run from `packages/crawler` [verified]. Crawl4AI defaults robots-check off and Firecrawl is a hosted/AGPL service; neither fits the free, in-stack requirement as well [verified comparison]. No anti-bot evasion, no proxy rotation to hide identity.
+Tool choice for the Step 15 demo build: a small **TypeScript polite fetch core** in `packages/crawler`, with injectable `fetch`, clock and sleep so robots/sitemap/BFS, pacing, redaction and drift are deterministic and testable. Crawlee + Playwright remain the documented upgrade path for JS-heavy pages [verified]; no Crawlee dependency is installed and no live full-site crawl is claimed. Crawl4AI defaults robots-check off and Firecrawl is a hosted/AGPL service; neither fits the free, in-stack requirement as well [verified comparison]. No anti-bot evasion, no proxy rotation to hide identity.
 
 ### 3.2 Extraction per page
 
@@ -114,6 +114,7 @@ Rules:
 - Each card records the crawl timestamp and source URLs. If the live signature differs from `expectedNextSignature`, log a drift event and fall back to free-form live search.
 - Sensitive steps are flagged; the agent says "fill this yourself" and does not read or write them.
 - For the demo build: **2–3 cards**, hand-checked end to end. More cards are P1.
+- At call start the panel sends the active page URL and title; the mint endpoint resolves an approved card into `disha_grounding` (`available`, `labels`, `steps`) for the hosted prompt. These are hints only: no stored `say` text or selectors are injected, and `page_plan` still confirms a live `targetId`.
 
 ### 3.4 Storage and API
 
@@ -154,6 +155,15 @@ Next.js surfaces:
 | Rate limit / 429 | Back off per `Retry-After`, then reduce global rate for that host. |
 | Crawler finds a plausible button but live snapshot has none | Honest "not found" + one clarifying question. Never invent a click. |
 | Cross-origin iframe target | Highlight frame, say we cannot see inside, ask user to navigate. |
+
+### 4.1 Step 15 implementation note (30 Nov 2026)
+
+- `packages/crawler` owns robots parsing, sitemap/BFS discovery, host pacing, redacted extraction, diffs and drift findings. All network effects are injectable for tests.
+- `apps/web/data/grounding/portals.json` contains the chosen allowlist: UIDAI (`uidai.gov.in`) and the local mock portal. A second real portal was **not** selected and is not claimed.
+- UIDAI `robots.txt` was observed on 30 Nov 2026 as `User-agent: *` with no `Disallow` rule, and `sitemap.xml` was reachable. This is an engineering signal only; it is not a legal determination, and no full automated crawl of UIDAI was executed for Step 15.
+- Approved cards live in `apps/web/data/grounding/flow-cards.json`; drafts in `flow-drafts.json`; crawled-page provenance in `crawl-manifest.json`; append-only crawl events in git-ignored `logs/crawl-log.ndjson`.
+- `/api/flows` exposes approved cards, drafts and crawled pages. `/dashboard` reviews them. `POST /api/crawl` runs the allowlisted crawler against one portal id.
+- The Bolna function route `/api/page/plan` now selects an approved card from the live URL/hint, removes stale selector hints when drift is detected, records the card id and drift codes in response headers and `logs/agent-events.ndjson`, and still requires the reasoner to confirm a `targetId` in the fresh live snapshot.
 
 ## 5. Acceptance tests for M5
 

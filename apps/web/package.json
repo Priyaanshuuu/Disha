@@ -12,6 +12,7 @@
     "scan:client-bundle": "node scripts/scan-client-bundle.mjs"
   },
   "dependencies": {
+    "@disha/crawler": "^0.1.0",
     "@disha/shared": "^0.1.0",
     "cross-env": "^10.1.0",
     "next": "16.4.6",

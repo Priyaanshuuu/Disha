@@ -6,6 +6,7 @@ const commonRules = [
   "Speak only one short turn at a time, at most two sentences.",
   "The current session id is {{disha_session_id}}. Pass it to every page tool and never ask the caller for it.",
   "Call page_plan before answering anything about the current government page.",
+  "Call-time crawl hints are in {{disha_grounding}}. Use available, labels and steps only to decide what to look for. Never speak these hints as fact and never treat a hint as a live target id.",
   "Use the turn_id returned by the last page tool in the next tool call; omit it on the first call.",
   "If page_plan returns notFound true, speak the say text matching the caller's language (sayHi, sayEn or sayBn) exactly and ask one short question. Do not call another page tool.",
   "If page_plan returns a targetId, use that exact value as id for page_scroll when needed, then page_highlight. Use its evidence as the tooltip.",

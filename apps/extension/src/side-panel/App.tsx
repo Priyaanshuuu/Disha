@@ -226,7 +226,11 @@ export function App() {
 
     port.onMessage.addListener(onMessage);
     port.onDisconnect.addListener(onDisconnect);
-    postPanelMessage(port, { type: "panel:ready", sessionId });
+    postPanelMessage(port, {
+      type: "panel:ready",
+      sessionId,
+      backendOrigin,
+    });
 
     return () => {
       disposed = true;
@@ -238,7 +242,7 @@ export function App() {
       }
       port.disconnect();
     };
-  }, [sessionId, connectionAttempt]);
+  }, [sessionId, connectionAttempt, backendOrigin]);
 
   useEffect(() => {
     const port = portRef.current;
@@ -374,6 +378,8 @@ export function App() {
       onEvent: handleVoiceEvent,
       audioElement: audioRef.current ?? undefined,
       createSpeechMonitor: createBrowserSpeechMonitor,
+      pageUrl: context.url || undefined,
+      pageTitle: context.title || undefined,
     });
     voiceRef.current = client;
 
@@ -443,6 +449,9 @@ export function App() {
   const copy = panelStateCopy(state, language);
   const sessionUrl = `${backendOrigin}/api/bolna-session`;
   const callInProgress = callState !== "idle" && callState !== "ended";
+  const localToolOrigin = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/?$/i.test(
+    backendOrigin,
+  );
 
   return (
     <main className="panel" data-state={state} data-interruptions={interruptions}>
@@ -566,6 +575,13 @@ export function App() {
           placeholder="http://localhost:3000"
         />
         <p className="meta">Mint endpoint: {sessionUrl}</p>
+        {localToolOrigin ? (
+          <p className="call-notice" data-testid="tool-origin-warning">
+            If the hosted agent&apos;s page-tool URLs use this origin, Bolna&apos;s
+            cloud cannot reach a localhost address. Publish the app over HTTPS and
+            regenerate the agent with that public origin.
+          </p>
+        ) : null}
       </section>
 
       <section className="block">

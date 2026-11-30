@@ -16,6 +16,11 @@ export const BolnaMintRequestSchema = z
     user_data: z
       .object({
         disha_session_id: DishaSessionIdSchema,
+        agent_language: z.enum(["hi", "en", "bn"]).optional(),
+        // The panel supplies the active page so call-time crawl hints can be
+        // resolved before the hosted agent starts speaking.
+        page_url: z.string().url().max(2048).optional(),
+        page_title: z.string().max(500).optional(),
       })
       .passthrough(),
   })

@@ -7,7 +7,10 @@ import type {
   PlanReason,
 } from "../app/api/page-plan/contract";
 
-export type AgentLogSource = "bolna-page-plan" | "reasoner-direct";
+export type AgentLogSource =
+  | "bolna-page-plan"
+  | "reasoner-direct"
+  | "bolna-session";
 
 export interface AgentLogFlowCard {
   id: string;
@@ -38,8 +41,17 @@ export interface AgentLogPlan {
   sayBn: string | null;
 }
 
+export interface AgentLogSession {
+  userDataKeys: string[];
+  language: string;
+  pageUrlOrigin: string | null;
+  groundingCardId: string | null;
+  groundingPortal: string | null;
+  groundingStepCount: number;
+}
+
 export interface AgentLogEvent {
-  event: "page-plan.request" | "page-plan.response";
+  event: "page-plan.request" | "page-plan.response" | "session.mint";
   source: AgentLogSource;
   ts: string;
   dishaSessionId: string;
@@ -48,10 +60,12 @@ export interface AgentLogEvent {
   hint: string;
   snapshot: AgentLogSnapshot | null;
   flowCard: AgentLogFlowCard | null;
+  flowCardDrift: string[];
   plan?: AgentLogPlan;
   reason?: PlanReason | "snapshot-unavailable";
   cacheHit?: boolean;
   durationMs?: number;
+  session?: AgentLogSession;
 }
 
 const LOG_FILE = resolve(
@@ -129,6 +143,7 @@ function baseEvent(
   input: PagePlanApiRequest,
   source: AgentLogSource,
   event: AgentLogEvent["event"],
+  flowCardDrift: string[] = [],
 ): AgentLogEvent {
   return {
     event,
@@ -140,14 +155,16 @@ function baseEvent(
     hint: clip(input.hint ?? "", MAX_HINT_CHARS),
     snapshot: buildSnapshot(input),
     flowCard: buildFlowCard(input),
+    flowCardDrift,
   };
 }
 
 export function buildPagePlanRequestLog(
   input: PagePlanApiRequest,
   source: AgentLogSource,
+  flowCardDrift: string[] = [],
 ): AgentLogEvent {
-  return baseEvent(input, source, "page-plan.request");
+  return baseEvent(input, source, "page-plan.request", flowCardDrift);
 }
 
 export function buildPagePlanUnavailableLog(
@@ -175,6 +192,7 @@ export function buildPagePlanUnavailableLog(
     reason: "snapshot-unavailable",
     cacheHit: false,
     durationMs,
+    flowCardDrift: [],
   };
 }
 
@@ -185,13 +203,50 @@ export function buildPagePlanResponseLog(
   reason: PlanReason | "snapshot-unavailable",
   cacheHit: boolean,
   durationMs: number,
+  flowCardDrift: string[] = [],
 ): AgentLogEvent {
   return {
-    ...baseEvent(input, source, "page-plan.response"),
+    ...baseEvent(input, source, "page-plan.response", flowCardDrift),
     plan: buildPlan(plan),
     reason,
     cacheHit,
     durationMs,
+  };
+}
+
+/** Redacted record of exactly which call-time hints were injected. */
+export function buildSessionMintLog(input: {
+  dishaSessionId: string;
+  userDataKeys: string[];
+  language: string;
+  pageUrl?: string;
+  groundingCardId: string | null;
+  groundingPortal: string | null;
+  groundingStepCount: number;
+}): AgentLogEvent {
+  return {
+    event: "session.mint",
+    source: "bolna-session",
+    ts: new Date().toISOString(),
+    dishaSessionId: input.dishaSessionId,
+    turnId: "call-time",
+    language: input.language,
+    hint: "",
+    snapshot: null,
+    flowCard: null,
+    flowCardDrift: [],
+    session: {
+      userDataKeys: input.userDataKeys.slice(0, 20),
+      language: input.language,
+      pageUrlOrigin:
+        input.pageUrl === undefined ? null : urlPart(input.pageUrl, "origin"),
+      groundingCardId: input.groundingCardId,
+      groundingPortal:
+        input.groundingPortal === null
+          ? null
+          : clip(input.groundingPortal, 120),
+      groundingStepCount: input.groundingStepCount,
+    },
   };
 }
 

@@ -298,6 +298,48 @@ describe("Bolna page function routes", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("attaches the approved UIDAI flow card to the Bolna page_plan request", async () => {
+    mockReasonerPlan(foundPlan("turn-uidai"));
+    const routePromise = postPagePlan(
+      makeRequest("/api/page/plan", {
+        disha_session_id: SESSION,
+        turn_id: "turn-uidai",
+        language: "hi",
+        hint: "check update status",
+      }),
+    );
+    const request = await nextBridgeRequest(panel);
+    panel.respond(request.requestId!, {
+      ok: true,
+      method: "page_snapshot",
+      disha_session_id: SESSION,
+      turnId: "turn-uidai",
+      snapshot: {
+        ...structuredClone(redactedSnapshotFixture),
+        url: "https://uidai.gov.in/",
+        title: "UIDAI — Unique Identification Authority of India",
+      },
+    });
+    const response = await routePromise;
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Disha-Flow-Card")).toBe(
+      "uidai-check-update-status",
+    );
+    expect(response.headers.get("X-Disha-Card-Drift")).toBe("none");
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const sent = JSON.parse(String(init.body)) as {
+      messages: Array<{ role: string; content: string }>;
+    };
+    const plannerPayload = JSON.parse(sent.messages[1]!.content) as {
+      approvedFlowCard: { id: string } | null;
+    };
+    expect(plannerPayload.approvedFlowCard?.id).toBe(
+      "uidai-check-update-status",
+    );
+  });
+
   it("returns a timeout bridge response when the panel does not reply", async () => {
     hub.close();
     hub = resetBridgeHubForTests({ requestTimeoutMs: 25 });

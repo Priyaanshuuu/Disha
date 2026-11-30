@@ -29,6 +29,8 @@ export const PanelToWorkerSchema = z.discriminatedUnion("type", [
     .object({
       type: z.literal("panel:ready"),
       sessionId: z.string().min(1),
+      // Optional so a cached panel build can still start the worker.
+      backendOrigin: z.string().min(1).optional(),
     })
     .strict(),
   z

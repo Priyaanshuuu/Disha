@@ -133,6 +133,7 @@ describe("POST /api/page-plan", () => {
     expect(promptJson).toContain("Never hand off");
     expect(promptJson).toContain("continue after navigation");
     expect(promptJson).toContain("right page");
+    expect(promptJson).toContain("empty selectorHints");
     expect(promptJson).not.toContain(TEST_API_KEY);
   });
 

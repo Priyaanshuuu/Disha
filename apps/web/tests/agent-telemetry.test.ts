@@ -24,6 +24,7 @@ describe("agent telemetry", () => {
 
     expect(event.event).toBe("page-plan.request");
     expect(event.source).toBe("bolna-page-plan");
+    expect(event.flowCardDrift).toEqual([]);
     expect(event.flowCard).toMatchObject({
       id: "flow-status-check",
       portal: "example.gov.in",

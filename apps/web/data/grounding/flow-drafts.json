@@ -1,0 +1,38 @@
+[
+  {
+    "id": "uidai-check-aadhaar-status-draft",
+    "portal": "UIDAI",
+    "goal": "Check Aadhaar validity from the MyAadhaar service page",
+    "languageHints": [
+      "validity",
+      "check aadhaar validity",
+      "aadhaar validity"
+    ],
+    "steps": [
+      {
+        "intent": "Confirm the Check Aadhaar Validity link visible in the UIDAI Aadhaar Services list",
+        "match": {
+          "nameIncludes": [
+            "Check Aadhaar Status",
+            "Check Aadhaar validity"
+          ],
+          "role": "link",
+          "nearText": "Aadhaar Services"
+        },
+        "selectorHints": [
+          "a[href*=\"check-aadhaar-validity\"]"
+        ],
+        "sensitive": false,
+        "say": {
+          "hi-IN": "Check Aadhaar validity लिंक दिख रहा है।",
+          "en-IN": "The Check Aadhaar validity link is visible."
+        }
+      }
+    ],
+    "sourceUrls": [
+      "https://uidai.gov.in/",
+      "https://myaadhaarbeta.uidai.gov.in/"
+    ],
+    "crawledAt": "2026-11-30T06:10:00.000Z"
+  }
+]

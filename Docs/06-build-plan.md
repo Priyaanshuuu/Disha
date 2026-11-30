@@ -23,9 +23,9 @@ We explicitly **do not** add: auto-fill, OTP/CAPTCHA solving, mobile, 22-languag
 
 - [ ] Paste Round 2 problem statement and judging criteria into `README.md §0`.
 - [ ] Read the exact cut-off **time** in the hackathon dashboard if one applies.
-- [ ] Pick 2 demo portals (plus one backup): `<portal A>`, `<portal B>`, `<backup>`.
+- [x] Demo portals chosen 30 Nov 2026: **UIDAI** (real, public pages; `uidai.gov.in`) and the **local mock portal** (offline backup). A second real portal was not selected; do not claim one.
 - [ ] Create/verify accounts: **Bolna** (with Web Call access), **Sarvam**, **Soniox or Bolna's multilingual transcriber**, chosen front LLM and strong reasoner provider. Record credits/limits.
-- [ ] Confirm the demo flows: `<flow 1>`, `<flow 2>`, `<flow 3>`.
+- [x] Demo flows confirmed 30 Nov 2026: **UIDAI → Check Aadhaar update status** and **local mock → Check application status**. A third flow is not claimed.
 - [ ] Confirm the Web Call SDK version available to the account; the older `/docs/sdks/web-call` path mentions v3.0.0 beta, the newer developer-resources path says v3.0.1 `[unverified]`.
 - [ ] Create the monorepo: pnpm workspaces + Turborepo, strict TypeScript, `apps/extension`, `apps/web`, `packages/shared`, `packages/agent-config`, `packages/crawler`, `packages/evals`. **No `apps/agent` runtime.**
 

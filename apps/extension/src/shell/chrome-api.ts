@@ -73,6 +73,12 @@ export interface ChromeApi {
       callback?: (response?: unknown) => void,
     ): void;
   };
+  readonly scripting?: {
+    executeScript(injection: {
+      target: { tabId: number };
+      files: string[];
+    }): Promise<unknown>;
+  };
 }
 
 type GlobalWithChrome = typeof globalThis & { chrome?: ChromeApi };

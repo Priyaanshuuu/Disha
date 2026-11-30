@@ -3,6 +3,7 @@ import {
   type BridgeRequest,
   type BridgeResponse,
 } from "@disha/shared";
+import { createBackendBridgeClient, type BackendBridgeClient, type BackendSocket, type BackendSocketFactory } from "./backend-bridge";
 import {
   getChrome,
   sendTabMessage,
@@ -23,12 +24,48 @@ export interface BackgroundController {
   close(): void;
 }
 
+export interface BackgroundOptions {
+  createBackendSocket?: BackendSocketFactory;
+}
+
+/** Production adapter: the MV3 service worker can open a WebSocket. */
+function createBrowserWebSocket(url: string): BackendSocket {
+  const ws = new WebSocket(url);
+  return {
+    send(message) {
+      ws.send(message);
+    },
+    close() {
+      ws.close();
+    },
+    onOpen(listener) {
+      ws.addEventListener("open", listener);
+    },
+    onMessage(listener) {
+      ws.addEventListener("message", (event) => listener(String(event.data)));
+    },
+    onClose(listener) {
+      ws.addEventListener("close", listener);
+    },
+    onError(listener) {
+      ws.addEventListener("error", listener);
+    },
+  };
+}
+
+const LOCAL_APP = /^http:\/\/(localhost|127\.0\.0\.1):3000\//i;
+const MOCK_PORTAL = /^http:\/\/(localhost|127\.0\.0\.1):3000\/mock-portal\//i;
+
 export function startBackground(
   api: ChromeApi = getChrome(),
+  options: BackgroundOptions = {},
 ): BackgroundController {
   let panelPort: ChromePort | null = null;
   let activeTabId: number | null = null;
   let detachPanel: (() => void) | null = null;
+  let backendBridge: BackendBridgeClient | null = null;
+  let backendOrigin: string | null = null;
+  let backendSessionId: string | null = null;
 
   const configureSidePanel = async (): Promise<void> => {
     if (!api.sidePanel) {
@@ -59,38 +96,76 @@ export function startBackground(
     });
   };
 
+  const ensureContentScript = async (tabId: number): Promise<boolean> => {
+    if (!api.scripting) {
+      return false;
+    }
+    const tabs = await api.tabs.query({ active: true, currentWindow: true });
+    const url =
+      tabs.find((tab) => tab.id === tabId)?.url ?? tabs[0]?.url ?? "";
+    if (!/^https?:\/\//i.test(url)) {
+      return false;
+    }
+    // The Disha web app itself must not receive the content script (it would
+    // cause React hydration mismatches). The local mock portal is allowed.
+    if (LOCAL_APP.test(url) && !MOCK_PORTAL.test(url)) {
+      return false;
+    }
+    try {
+      await api.scripting.executeScript({
+        target: { tabId },
+        files: ["content.js"],
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const relayBridge = async (
     request: BridgeRequest,
     requestId: string,
-  ): Promise<void> => {
+  ): Promise<BridgeResponse> => {
     await updateContext();
     if (activeTabId === null) {
-      postToPanel({
-        type: "panel:bridge-response",
-        requestId,
-        response: bridgeError(
-          request,
-          "NO_ACTIVE_TAB",
-          "No active page is available to inspect.",
-        ),
-      });
-      return;
+      return bridgeError(
+        request,
+        "NO_ACTIVE_TAB",
+        "No active page is available to inspect.",
+      );
     }
 
-    const raw = await sendTabMessage(api, activeTabId, {
-      type: "content:bridge",
-      requestId,
-      request,
-    });
+    const message = { type: "content:bridge", requestId, request };
+    let raw = await sendTabMessage(api, activeTabId, message);
+    if (!BridgeResponseSchema.safeParse(raw).success) {
+      const injected = await ensureContentScript(activeTabId);
+      if (injected) {
+        raw = await sendTabMessage(api, activeTabId, message);
+      }
+    }
     const parsed = BridgeResponseSchema.safeParse(raw);
-    const response: BridgeResponse = parsed.success
+    return parsed.success
       ? parsed.data
       : bridgeError(
           request,
           "INVALID_CONTENT_RESPONSE",
-          "The page returned an invalid response.",
+          "Disha could not read this tab. Open a normal http(s) page or the local mock portal, refresh it, then retry.",
         );
-    postToPanel({ type: "panel:bridge-response", requestId, response });
+  };
+
+  const connectBackend = (sessionId: string, origin: string): void => {
+    backendBridge?.close();
+    backendBridge = null;
+    backendOrigin = origin;
+    backendSessionId = sessionId;
+    backendBridge = createBackendBridgeClient({
+      origin,
+      sessionId,
+      createSocket:
+        options.createBackendSocket ?? createBrowserWebSocket,
+      onHubRequest: async (requestId, request) =>
+        relayBridge(request, requestId),
+    });
   };
 
   const cancelPageHighlight = async (
@@ -111,6 +186,10 @@ export function startBackground(
   const handlePanelMessage = async (message: PanelToWorker): Promise<void> => {
     if (message.type === "panel:ready") {
       await updateContext();
+      const origin = message.backendOrigin ?? backendOrigin;
+      if (origin) {
+        connectBackend(message.sessionId, origin);
+      }
       return;
     }
     if (message.type === "panel:state") {
@@ -125,7 +204,12 @@ export function startBackground(
       return;
     }
     try {
-      await relayBridge(message.request, message.requestId);
+      const response = await relayBridge(message.request, message.requestId);
+      postToPanel({
+        type: "panel:bridge-response",
+        requestId: message.requestId,
+        response,
+      });
     } catch {
       postToPanel({
         type: "panel:bridge-response",
@@ -154,6 +238,9 @@ export function startBackground(
     panelPort = port;
     port.onMessage.addListener(onPortMessage);
     const onDisconnect = (): void => {
+      backendBridge?.close();
+      backendBridge = null;
+      backendSessionId = null;
       detachPanel?.();
     };
     port.onDisconnect.addListener(onDisconnect);
@@ -181,6 +268,14 @@ export function startBackground(
       signature: parsed.data.signature,
       url: parsed.data.url,
     });
+    if (backendBridge && backendSessionId) {
+      backendBridge.sendPageState({
+        method: "page_state",
+        disha_session_id: backendSessionId,
+        signature: parsed.data.signature,
+        url: parsed.data.url,
+      });
+    }
   };
 
   const onInstalled = (): void => {
@@ -194,6 +289,10 @@ export function startBackground(
 
   return {
     close() {
+      backendBridge?.close();
+      backendBridge = null;
+      backendOrigin = null;
+      backendSessionId = null;
       api.runtime.onInstalled.removeListener(onInstalled);
       api.runtime.onConnect.removeListener(onConnect);
       api.runtime.onMessage.removeListener(onRuntimeMessage);

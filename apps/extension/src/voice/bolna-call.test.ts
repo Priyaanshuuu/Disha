@@ -80,7 +80,10 @@ class FakeCall implements BolnaCallLike {
   }
 }
 
-function setup(language: "hi" | "en" = "hi") {
+function setup(
+  language: "hi" | "en" | "bn" = "hi",
+  pageContext: { pageUrl?: string; pageTitle?: string } = {},
+) {
   const fake = new FakeCall();
   const audio = { volume: 1 };
   let createdOptions: BolnaWebCallOptions | undefined;
@@ -101,6 +104,7 @@ function setup(language: "hi" | "en" = "hi") {
     createCall,
     onEvent: (event) => events.push(event),
     audioElement: audio,
+    ...pageContext,
     createSpeechMonitor: (nextHandlers) => {
       handlers = nextHandlers;
       return monitor;
@@ -153,6 +157,24 @@ describe("PanelVoiceClient", () => {
 
     expect(fake.startOptions).toEqual({
       userData: { disha_session_id: "disha-test", agent_language: "en" },
+    });
+  });
+
+  it("passes the active page context into userData for call-time grounding", async () => {
+    const { client, fake } = setup("bn", {
+      pageUrl: "https://uidai.gov.in/",
+      pageTitle: "UIDAI",
+    });
+
+    await client.start();
+
+    expect(fake.startOptions).toEqual({
+      userData: {
+        disha_session_id: "disha-test",
+        agent_language: "bn",
+        page_url: "https://uidai.gov.in/",
+        page_title: "UIDAI",
+      },
     });
   });
 

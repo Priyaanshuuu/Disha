@@ -112,7 +112,7 @@ function buildFunctions(
         properties: {
           disha_session_id: stringParam(sessionParamDescription),
           turn_id: stringParam(turnParamDescription),
-          language: stringParam("Plain Bolna language code: hi or en."),
+          language: stringParam("Plain Bolna language code: hi, en or bn."),
           hint: stringParam(
             "Short restatement of what the caller wants from this page.",
           ),
@@ -170,7 +170,7 @@ function buildFunctions(
           turn_id: stringParam(turnParamDescription),
           id: stringParam("Exact target id from the live plan or snapshot."),
           tooltip: stringParam("Exact on-screen label, never paraphrased."),
-          lang: stringParam("Plain Bolna language code: hi or en."),
+          lang: stringParam("Plain Bolna language code: hi, en or bn."),
           duration_ms: integerParam("Highlight duration in milliseconds."),
         },
         required: [

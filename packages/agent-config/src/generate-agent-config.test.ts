@@ -103,6 +103,7 @@ describe("buildDishaAgentConfig", () => {
     expect(prompt).toContain("good day");
     expect(prompt).toContain("right page");
     expect(prompt).toContain("call page_plan again");
+    expect(prompt).toContain("{{disha_grounding}}");
   });
 
   it("uses explicit endpointing and interruption tuning", () => {

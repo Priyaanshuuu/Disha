@@ -59,6 +59,9 @@ export interface PanelVoiceClientOptions {
   audioElement?: DuckableAudio;
   createAudioElement?: () => DuckableAudio;
   createSpeechMonitor?: CreateSpeechMonitor;
+  /** Active page context, used server-side to inject crawl hints at call time. */
+  pageUrl?: string;
+  pageTitle?: string;
 }
 
 const DUCKED_VOLUME = 0.18;
@@ -216,6 +219,12 @@ export class PanelVoiceClient {
       userData: {
         disha_session_id: this.options.sessionId,
         agent_language: this.options.language,
+        ...(this.options.pageUrl === undefined
+          ? {}
+          : { page_url: this.options.pageUrl }),
+        ...(this.options.pageTitle === undefined
+          ? {}
+          : { page_title: this.options.pageTitle }),
       },
     });
     this.startMonitor();

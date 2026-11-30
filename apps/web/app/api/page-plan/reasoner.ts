@@ -39,6 +39,7 @@ const SYSTEM_PROMPT = [
   "Keys: turnId (copy exactly), confidence (0..1), evidence, sayHi, sayEn, sayBn.",
   "Use targetId only when the target is confirmed in liveSnapshot.candidates; otherwise use notFound:true and omit targetId.",
   "The approved flow card is a hint only. The live redacted snapshot is the source of truth.",
+  "If the approved flow card has empty selectorHints, treat it as stale and ignore its selectors; match only against the live snapshot.",
   "evidence must be a short label/role/near-text from the snapshot, not advice.",
   "sayHi must be short Hindi or Hinglish; sayEn must be short English; sayBn must be short Bengali. Preserve exact on-screen labels.",
   "sayHi, sayEn and sayBn must always describe a concrete next action on the current page. Never hand off, say goodbye, say 'you handle it', or claim the task is complete.",

@@ -85,8 +85,58 @@ describe("POST /api/bolna-session", () => {
     expect(headers.get("Content-Type")).toBe("application/json");
     expect(JSON.parse(String(init.body))).toEqual({
       agent_id: "agent-test",
-      user_data: { disha_session_id: "disha-test-123" },
+      user_data: {
+        disha_session_id: "disha-test-123",
+        disha_grounding: { available: false },
+      },
     });
+  });
+
+  it("injects an approved crawl card as call-time grounding for the active page", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify(validSession), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const response = await POST(
+      makeRequest({
+        user_data: {
+          disha_session_id: "disha-test-456",
+          agent_language: "hi",
+          page_url: "https://uidai.gov.in/",
+          page_title: "UIDAI",
+        },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const sentBody = JSON.parse(String(init.body)) as {
+      user_data: {
+        page_url: string;
+        disha_grounding: {
+          available: boolean;
+          cardId?: string;
+          portal?: string;
+          labels?: string[];
+          steps?: Array<{ intent: string; labels: string[]; sensitive: boolean }>;
+        };
+      };
+    };
+    expect(sentBody.user_data.page_url).toBe("https://uidai.gov.in/");
+    expect(sentBody.user_data.disha_grounding.available).toBe(true);
+    expect(sentBody.user_data.disha_grounding.cardId).toBe(
+      "uidai-check-update-status",
+    );
+    expect(sentBody.user_data.disha_grounding.labels).toContain(
+      "Check Update Status",
+    );
+    // Crawl text is a hint only: no spoken "say" text is injected.
+    expect(JSON.stringify(sentBody.user_data.disha_grounding)).not.toContain(
+      "लिंक दिख रहा है",
+    );
   });
 
   it("rejects a request without a valid disha_session_id before calling Bolna", async () => {

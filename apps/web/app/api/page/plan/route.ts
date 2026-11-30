@@ -15,6 +15,10 @@ import {
 } from "../../page-plan/contract";
 import { planPage } from "../../page-plan/service";
 import {
+  loadApprovedFlowCards,
+  selectApprovedFlowCard,
+} from "../../../../lib/flow-card-store";
+import {
   NO_STORE_HEADERS,
   PagePlanFunctionRequestSchema,
   errorResponse,
@@ -26,6 +30,8 @@ import {
 function planResponse(
   plan: PlanResult,
   reason: string,
+  flowCardId: string | null = null,
+  drift: string[] = [],
 ): Response {
   const parsed = PlanResultSchema.safeParse(plan);
   if (!parsed.success) {
@@ -36,6 +42,8 @@ function planResponse(
     headers: {
       ...NO_STORE_HEADERS,
       "X-Disha-Plan-Reason": reason,
+      "X-Disha-Flow-Card": flowCardId ?? "none",
+      "X-Disha-Card-Drift": drift.length > 0 ? drift.join(",") : "none",
     },
   });
 }
@@ -87,6 +95,13 @@ export async function POST(request: Request): Promise<Response> {
     return planResponse(plan, "snapshot-unavailable");
   }
 
+  const approvedCards = await loadApprovedFlowCards();
+  const selection = selectApprovedFlowCard(approvedCards, {
+    snapshot: snapshot.data.snapshot,
+    hint: body.hint,
+    language: body.language,
+  });
+
   const planInput = {
     method: "page_plan" as const,
     disha_session_id: body.disha_session_id,
@@ -94,8 +109,11 @@ export async function POST(request: Request): Promise<Response> {
     language: body.language,
     hint: body.hint,
     snapshot: snapshot.data.snapshot,
+    flowCard: selection.card ?? undefined,
   };
-  writeAgentLog(buildPagePlanRequestLog(planInput, "bolna-page-plan"));
+  writeAgentLog(
+    buildPagePlanRequestLog(planInput, "bolna-page-plan", selection.drift),
+  );
 
   const result = await planPage(planInput, readReasonerConfig());
   writeAgentLog(
@@ -106,8 +124,14 @@ export async function POST(request: Request): Promise<Response> {
       result.reason,
       result.cacheHit,
       Math.round(performance.now() - startedAt),
+      selection.drift,
     ),
   );
 
-  return planResponse(result.plan, result.reason);
+  return planResponse(
+    result.plan,
+    result.reason,
+    selection.card?.id ?? null,
+    selection.drift,
+  );
 }
