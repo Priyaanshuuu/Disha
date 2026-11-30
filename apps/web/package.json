@@ -11,7 +11,8 @@
     "test": "vitest run --passWithNoTests",
     "scan:client-bundle": "node scripts/scan-client-bundle.mjs",
     "scan:trace-log": "node scripts/scan-trace-log.mjs",
-    "scan:safety": "node scripts/scan-safety-logs.mjs"
+    "scan:safety": "node scripts/scan-safety-logs.mjs",
+    "scan:demo": "node scripts/scan-demo-readiness.mjs"
   },
   "dependencies": {
     "@disha/crawler": "^0.1.0",

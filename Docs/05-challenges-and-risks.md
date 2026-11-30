@@ -68,3 +68,5 @@ Bolna calls deduct from a wallet by duration, provider cost and platform fee; a 
 - [ ] Language chip shows detected language; unverified languages are not voiced.
 - [ ] Crawler log shows robots.txt checked for every crawled portal.
 - [ ] Claims in `README.md §8` match what was actually tested.
+
+Status note (30 Nov 2026): the approved demo scope is **two flows**, not three (`06-build-plan.md §1`). The local mock portal passed a browser smoke check, but the backup video, two full cold-start runs, live interruption/latency measurements and live judge-Q&A check are still missing. See `evals/step18-demo.md`.

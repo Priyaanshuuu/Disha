@@ -80,7 +80,8 @@ This is no longer a clock-driven cut list; it is the order in which we honestly 
 
 - [ ] Extension zip built from a clean `pnpm build` (no dev keys, no `.env`).
 - [ ] README with 5-line install: unzip → `chrome://extensions` → developer mode → load unpacked → pin icon.
-- [ ] 2-minute demo video plus per-beat backup clips from `01-product-spec.md §10`.
+- [x] Local demo console, offline mock fallback and talk-track/Q&A evidence matrix: `/`, `/mock-portal`, `/mock-portal/details`, `/demo/talk-track` (deterministic artifacts; no video claimed).
+- [ ] 2-minute demo video plus per-beat backup clips from `01-product-spec.md §10` and `evals/step18-demo.md`.
 - [ ] Repo link with `Docs/` included and commit history per approved step.
 - [ ] One-page note: problem statement answered, judging criteria mapped to evidence, known limits stated plainly.
 - [ ] Screenshots of panel, highlight, language chip, crawl dashboard, dev latency overlay.

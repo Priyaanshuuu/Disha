@@ -149,6 +149,7 @@ Step 15 grounding uses two demo portals chosen on 30 Nov 2026: **UIDAI** (`uidai
 | `08-crawling-design.md` | Live page reading + polite offline crawler, flow cards, data model, legal limits | Before touching the crawler or flow cards |
 | `09-reliability-and-evals.md` | State machine, SLOs, fallbacks, observability, tests and rehearsals | Before touching reliability logic |
 | `steps.md` | Ordered build steps and the analyze → validate → approve protocol | **Before writing any code; one step at a time** |
+| `DOCKER.md` (repo root) | One-command Docker/Compose startup | When cloning the repo for a quick demo |
 
 ---
 
@@ -192,6 +193,8 @@ Why it matches the theme: the hackathon's theme is "Build for India. In your lan
 | "Why Bolna instead of a TypeScript voice SDK?" | We keep every line of *our* code in TypeScript; Bolna is the hosted runtime, configured by typed JSON we generate. No Python service is in our repo. It also gives us Sarvam v4 and Soniox code-switching without reimplementing telephony/WebRTC. |
 | "Why two LLMs?" | The fast model owns the voice and acknowledges immediately; the stronger model verifies the step against the live page and returns structured evidence. One speaker, no duplicated answers. |
 
+Evidence status for each answer is in `evals/step18-demo.md` and on the local `/demo/talk-track` page. Live Q&A checking is still pending; do not turn a code, fixture or judgement status into a live claim.
+
 ---
 
 ## 8. What you can honestly claim in the demo
@@ -204,6 +207,7 @@ Why it matches the theme: the hackathon's theme is "Build for India. In your lan
 - "Fast acknowledgement" only after the sub-300 ms ack path is measured; never imply the verified answer arrives that fast unless measured.
 - Step 16 trace/eval p50/p95 numbers are **fixture** results until ten recorded rehearsals and a redacted live trace log exist; do not present them as demo measurements.
 - Step 17 adversarial results are deterministic script fixtures, not a live voice attack replay. Say "the safety rules and scans pass" until you have a hosted-agent rehearsal with real OTP/CAPTCHA/login attempts and a user-supplied post-call log audit.
+- Step 18 demo console, offline mock portal, talk track and Q&A matrix are local deterministic artifacts. Say "the local demo path and scans pass" until you have a recorded video, two full cold-start runs and a live judge Q&A check; do not claim the demo was validated twice.
 - "No Python in our stack" means our repo; Bolna is a hosted runtime we configure from TypeScript.
 
 Overclaiming is the fastest way to lose a live demo.
