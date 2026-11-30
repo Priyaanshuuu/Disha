@@ -41,6 +41,7 @@ export type VoiceSelection = z.infer<typeof VoiceSelectionSchema>;
 const welcomeMessages = {
   hi: "नमस्ते, मैं दिशा हूँ। आप किस सरकारी पेज पर हैं?",
   en: "Hello, I am Disha. Which government page are you on?",
+  bn: "নমস্কার, আমি দিশা। আপনি কোন সরকারি পেজে আছেন?",
 } as const;
 
 const domainKeywords = [
@@ -64,6 +65,40 @@ const ENDPOINTING_BY_PROFILE = {
   standard: 300,
   patient: 450,
 } as const;
+
+type BolnaTranscriber =
+  BolnaAgentConfig["agent_config"]["tasks"][number]["tools_config"]["transcriber"];
+
+function buildTranscriber(
+  language: "hi" | "en" | "bn",
+  endpointingMs: number,
+): BolnaTranscriber {
+  const keywords = `${domainKeywords},${interruptionKeywords}`;
+  if (language === "bn") {
+    return {
+      provider: "sarvam",
+      model: "saaras:v4",
+      language,
+      stream: true,
+      endpointing: endpointingMs,
+      keywords,
+      context: transcriberContext,
+      encoding: "linear16",
+      sampling_rate: 16000,
+    };
+  }
+  return {
+    provider: "soniox",
+    model: "stt-rt-v6",
+    language,
+    stream: true,
+    endpointing: endpointingMs,
+    keywords,
+    context: transcriberContext,
+    encoding: "linear16",
+    sampling_rate: 16000,
+  };
+}
 
 /**
  * Produces the documented POST /v2/agent body. The caller must supply a
@@ -122,17 +157,7 @@ export function buildDishaAgentConfig(
               buffer_size: 150,
               audio_format: "wav",
             },
-            transcriber: {
-              provider: "soniox",
-              model: "stt-rt-v6",
-              language: parsed.language,
-              stream: true,
-              endpointing: endpointingMs,
-              keywords: `${domainKeywords},${interruptionKeywords}`,
-              context: transcriberContext,
-              encoding: "linear16",
-              sampling_rate: 16000,
-            },
+            transcriber: buildTranscriber(parsed.language, endpointingMs),
             input: { provider: "freeswitch", format: "linear16" },
             output: { provider: "freeswitch", format: "linear16" },
             api_tools: buildPageToolset({

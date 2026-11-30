@@ -73,6 +73,17 @@ describe("buildSnapshotFromElements", () => {
     expect(serialized).not.toContain("826431");
   });
 
+  it("preserves full CSS selectors as candidate ids", () => {
+    const selector = "main > div > form > button:nth-of-type(3)";
+    const snapshot = buildSnapshotFromElements(
+      [view({ key: selector, selector })],
+      source,
+    );
+
+    expect(snapshot.candidates[0]?.id).toBe(selector);
+    expect(snapshot.candidates[0]?.selector).toBe(selector);
+  });
+
   it("ranks hint and viewport matches ahead of hidden-in-plain-sight controls", () => {
     const elements = [
       view({

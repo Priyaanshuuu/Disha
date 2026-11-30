@@ -8,6 +8,7 @@ export const PlanResultSchema = z
     evidence: z.string().min(1),
     sayHi: z.string().min(1),
     sayEn: z.string().min(1),
+    sayBn: z.string().min(1).optional(),
     notFound: z.boolean().optional(),
   })
   .strict()

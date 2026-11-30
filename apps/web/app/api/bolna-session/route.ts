@@ -24,7 +24,10 @@ export async function POST(request: Request): Promise<Response> {
   const apiKey = process.env[BOLNA_API_KEY_ENV];
   const agentId = process.env[BOLNA_AGENT_ID_ENV];
   if (!apiKey || !agentId) {
-    return errorResponse("Bolna session service is not configured", 500);
+    return errorResponse(
+      "Bolna session service is not configured. Set BOLNA_API_KEY and BOLNA_AGENT_ID in the server environment.",
+      500,
+    );
   }
 
   let upstream: Response;

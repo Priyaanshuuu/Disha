@@ -15,6 +15,7 @@ interface PlanResponseBody {
   evidence: string;
   sayHi: string;
   sayEn: string;
+  sayBn?: string;
   notFound?: boolean;
 }
 
@@ -128,6 +129,10 @@ describe("POST /api/page-plan", () => {
     const promptJson = JSON.stringify(sent.messages);
     expect(promptJson).toContain("Check status");
     expect(promptJson).toContain("Aadhaar number");
+    expect(promptJson).toContain("sayBn");
+    expect(promptJson).toContain("Never hand off");
+    expect(promptJson).toContain("continue after navigation");
+    expect(promptJson).toContain("right page");
     expect(promptJson).not.toContain(TEST_API_KEY);
   });
 
@@ -278,6 +283,21 @@ describe("POST /api/page-plan", () => {
     expect(body.targetId).toBeUndefined();
     expect(text).not.toContain(TEST_API_KEY);
     expect(text).not.toContain("network detail");
+  });
+
+  it("returns a Bengali not-found plan when the reasoner cannot be reached", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("network detail"));
+
+    const response = await POST(
+      makeRequest(
+        makePagePlanRequest({ turnId: "turn-bn-1", language: "bn" }),
+      ),
+    );
+    const body = await readBody(response);
+
+    expect(response.status).toBe(200);
+    expect(body.notFound).toBe(true);
+    expect(body.sayBn).toContain("আমি এই পেজে সেই অপশনটি দেখতে পাচ্ছি না");
   });
 
   it("returns an honest not-found plan when server config is missing", async () => {

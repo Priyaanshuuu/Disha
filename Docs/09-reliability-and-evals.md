@@ -58,7 +58,7 @@ Rules:
 | Session mint | `/api/bolna-session` | Retry once with backoff | "Call unavailable", no infinite loop |
 | Page bridge | WS hub keyed by `disha_session_id` | Panel re-registers on reconnect; 3 s timeout | Honest not-found; stale `turnId` results discarded |
 | Hinglish STT | Soniox multilingual | Sarvam v4 / other Bolna transcriber | Type instead |
-| Indic STT | Sarvam v4 within 12 languages | Soniox / other provider | Captions-only with disclosure |
+| Indic STT | Sarvam v4 within 12 languages; Bengali wired as Step 14 smoke-test | Soniox / other provider | Captions-only with disclosure until native-verified |
 | Endpointing | Provider semantic endpointing | Bolna engine 400–500 ms | Push-to-talk |
 | Front LLM | Fast tool-calling model on Bolna | Alternate model in typed config | "अभी उत्तर नहीं दे पा रहा" |
 | Strong reasoner | `/api/page-plan` | Cached plan for same signature/intent | Honest not-found + one question |

@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { CustomFunction } from "@disha/shared";
-import { buildPageToolset, type PageToolName } from "./page-tools";
+import {
+  buildPageToolset,
+  type PageToolLanguage,
+  type PageToolName,
+} from "./page-tools";
 
-const parseToolset = (language: "hi" | "en") =>
+const parseToolset = (language: PageToolLanguage) =>
   buildPageToolset({ apiOrigin: "https://api.disha.test", language });
 
 const approved: PageToolName[] = [
@@ -60,6 +64,11 @@ describe("buildPageToolset", () => {
     expect(englishPlan?.pre_call_message).toBe(
       "One moment, let me look at the page.",
     );
+    const bengaliPlan = parseToolset("bn").tools.find(
+      (tool) => tool.name === "page_plan",
+    );
+    expect(bengaliPlan?.pre_call_message).toBe("এক সেকেন্ড, আমি পেজটি দেখছি…");
+    expect(bengaliPlan?.description).toContain("sayBn");
     expect(hindiPlan?.parameters.properties.hint).toBeDefined();
     expect(hindiPlan?.parameters.required).toContain("hint");
   });

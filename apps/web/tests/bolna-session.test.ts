@@ -102,9 +102,12 @@ describe("POST /api/bolna-session", () => {
     delete process.env.BOLNA_API_KEY;
 
     const response = await POST(makeRequest());
+    const body = await response.text();
 
     expect(response.status).toBe(500);
-    expect(await response.text()).not.toContain("bn-test-key");
+    expect(body).toContain("BOLNA_API_KEY");
+    expect(body).toContain("BOLNA_AGENT_ID");
+    expect(body).not.toContain("bn-test-key");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

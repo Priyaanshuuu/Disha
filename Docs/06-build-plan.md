@@ -40,7 +40,7 @@ We explicitly **do not** add: auto-fill, OTP/CAPTCHA solving, mobile, 22-languag
 | **M4 Reasoning + functions** | 9–10 | `/api/page-plan` strong reasoner, Bolna custom functions with `pre_call_message` | Found / not-found / drift fixtures pass; each function returns through the bridge |
 | **M5 Voice loop** | 11 | `@bolna/web-call` client, event → UI state mapping, clean call end | Real short call; mic permission; state transitions observed; call ends cleanly |
 | **M6 Captions decision** | 12 | Transcript event investigation or approved reduced-caption path | Reduced captions explicitly approved 30 Nov 2026; F2 status updated honestly |
-| **M7 Interruption + languages** | 13–14 | Ducking, stale-turn cancel, endpointing tuning, provider bake-off | Step 13 implementation + deterministic tests passed 30 Nov 2026; ≥8/10 clean stops on laptop speakers still pending; provider matrix updated from samples |
+| **M7 Interruption + languages** | 13–14 | Ducking, stale-turn cancel, endpointing tuning, provider bake-off | Steps 13–14 implementation + deterministic tests passed 30 Nov 2026; Step 13 ≥8/10 laptop-speaker stops user-accepted without numbers; Step 14 live samples/native TTS verdict still pending before provider matrix is updated from results |
 | **M8 Grounding + reliability** | 15–16 | Crawler/flow cards, per-turn trace, dev overlay, recorded eval set | ≥9/10 flow completion; p50/p95 recorded; redaction log scan clean |
 | **M9 Safety + demo** | 17–18 | Adversarial safety script, disclosures, mock portal, backup video, judge Q&A | Cold-start demo twice with no live-site dependency; all claims evidenced |
 

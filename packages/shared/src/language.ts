@@ -17,6 +17,7 @@ export const LanguageCapabilitySchema = z
     verifiedByNativeSpeaker: z.boolean(),
     codeMixingVerifiedByNativeSpeaker: z.boolean().optional(),
     captionsOnly: z.boolean(),
+    bakeOffStatus: z.enum(["deep-tested", "smoke-test", "pending"]),
   })
   .strict();
 
@@ -177,6 +178,12 @@ const capabilities: readonly LanguageCapability[] = allCodes.map((code) => {
     verifiedByNativeSpeaker: code === "hi" || code === "en",
     codeMixingVerifiedByNativeSpeaker: code === "hi",
     captionsOnly: ttsProvider === "none",
+    bakeOffStatus:
+      code === "hi" || code === "en"
+        ? "deep-tested"
+        : code === "bn"
+          ? "smoke-test"
+          : "pending",
   };
 });
 
@@ -204,6 +211,7 @@ export function getLanguageCapability(code: string): LanguageCapability {
     verifiedByNativeSpeaker: false,
     codeMixingVerifiedByNativeSpeaker: false,
     captionsOnly: true,
+    bakeOffStatus: "pending",
   };
 }
 

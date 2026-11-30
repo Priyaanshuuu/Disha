@@ -10,6 +10,7 @@ export interface PageRect {
 }
 
 const SAFE_DISHA_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const MAX_TARGET_LENGTH = 240;
 
 export function isSafeDishaId(id: string): boolean {
   return SAFE_DISHA_ID.test(id);
@@ -28,15 +29,32 @@ function toRect(rect: DOMRect): PageRect {
   };
 }
 
-function findInRoot(root: Document | ShadowRoot, id: string): Element | null {
-  for (const element of Array.from(root.querySelectorAll("*"))) {
-    if (element.getAttribute("data-disha-id") === id) {
-      return element;
+function findInRoot(
+  root: Document | ShadowRoot,
+  target: string,
+): Element | null {
+  if (isSafeDishaId(target)) {
+    for (const element of Array.from(root.querySelectorAll("*"))) {
+      if (element.getAttribute("data-disha-id") === target) {
+        return element;
+      }
     }
+  } else {
+    try {
+      const match = root.querySelector(target);
+      if (match) {
+        return match;
+      }
+    } catch {
+      // A stale or malformed selector must not throw inside a page tool.
+    }
+  }
+
+  for (const element of Array.from(root.querySelectorAll("*"))) {
     const shadowRoot = (element as Element & { shadowRoot?: ShadowRoot | null })
       .shadowRoot;
     if (shadowRoot) {
-      const nested = findInRoot(shadowRoot, id);
+      const nested = findInRoot(shadowRoot, target);
       if (nested) {
         return nested;
       }
@@ -45,13 +63,20 @@ function findInRoot(root: Document | ShadowRoot, id: string): Element | null {
   return null;
 }
 
-/** Finds a snapshot candidate across the document, shadow roots and frames. */
-export function findDishaElement(document: Document, id: string): Element | null {
-  if (!isSafeDishaId(id)) {
+/**
+ * Finds a snapshot candidate across the document, shadow roots and frames.
+ * New snapshots use read-only CSS selectors; legacy `data-disha-id` values are
+ * still accepted for cached cards and older panel sessions.
+ */
+export function findDishaElement(
+  document: Document,
+  target: string,
+): Element | null {
+  if (target.length === 0 || target.length > MAX_TARGET_LENGTH) {
     return null;
   }
 
-  const local = findInRoot(document, id);
+  const local = findInRoot(document, target);
   if (local) {
     return local;
   }
@@ -66,7 +91,7 @@ export function findDishaElement(document: Document, id: string): Element | null
     if (!childDocument) {
       continue;
     }
-    const nested = findInRoot(childDocument, id);
+    const nested = findInRoot(childDocument, target);
     if (nested) {
       return nested;
     }

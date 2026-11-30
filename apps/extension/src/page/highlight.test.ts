@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isSafeDishaId, type PageRect } from "./find-element";
+import {
+  findDishaElement,
+  isSafeDishaId,
+  type PageRect,
+} from "./find-element";
 import {
   formatTooltip,
   normalizeHighlightLanguage,
@@ -24,6 +28,42 @@ describe("find-element guards", () => {
     expect(isSafeDishaId("el-17")).toBe(true);
     expect(isSafeDishaId('el-17"]')).toBe(false);
     expect(isSafeDishaId("<script>")).toBe(false);
+  });
+
+  it("resolves the read-only CSS selectors used by new snapshots", () => {
+    const target = {} as Element;
+    const fakeDocument = {
+      querySelector: (selector: string) =>
+        selector === "main > button:nth-of-type(2)" ? target : null,
+      querySelectorAll: () => [],
+    } as unknown as Document;
+
+    expect(
+      findDishaElement(fakeDocument, "main > button:nth-of-type(2)"),
+    ).toBe(target);
+  });
+
+  it("returns null instead of throwing on a malformed selector", () => {
+    const fakeDocument = {
+      querySelector: () => {
+        throw new Error("invalid selector");
+      },
+      querySelectorAll: () => [],
+    } as unknown as Document;
+
+    expect(findDishaElement(fakeDocument, "*:has(")).toBeNull();
+  });
+
+  it("still resolves legacy data-disha-id targets", () => {
+    const target = {
+      getAttribute: (name: string) =>
+        name === "data-disha-id" ? "el-7" : null,
+    } as unknown as Element;
+    const fakeDocument = {
+      querySelectorAll: () => [target],
+    } as unknown as Document;
+
+    expect(findDishaElement(fakeDocument, "el-7")).toBe(target);
   });
 });
 

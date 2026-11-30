@@ -75,6 +75,36 @@ describe("buildDishaAgentConfig", () => {
     expect(config.agent_config.agent_welcome_message).toContain("Hello");
   });
 
+  it("builds a Bengali config with Sarvam STT and Bulbul v4 Flash", () => {
+    const config = buildDishaAgentConfig({
+      ...baseInput,
+      language: "bn",
+      voice: {
+        name: "Bengali Test Voice",
+        voiceId: "bn_test_voice",
+      },
+    });
+    const task = config.agent_config.tasks[0]!;
+    const toolsConfig = task.tools_config;
+
+    expect(toolsConfig.transcriber.provider).toBe("sarvam");
+    expect(toolsConfig.transcriber.model).toBe("saaras:v4");
+    expect(toolsConfig.transcriber.language).toBe("bn");
+    expect(toolsConfig.transcriber.endpointing).toBe(300);
+    expect(toolsConfig.synthesizer.provider_config.model).toBe(
+      "bulbul:v4-flash",
+    );
+    expect(toolsConfig.synthesizer.provider_config.language).toBe("bn");
+    expect(toolsConfig.api_tools.tools[0]?.pre_call_message).toContain("পেজ");
+    expect(config.agent_config.agent_welcome_message).toContain("নমস্কার");
+    const prompt = config.agent_prompts.task_1.system_prompt;
+    expect(prompt).toContain("sayBn");
+    expect(prompt).toContain("Never hand off");
+    expect(prompt).toContain("good day");
+    expect(prompt).toContain("right page");
+    expect(prompt).toContain("call page_plan again");
+  });
+
   it("uses explicit endpointing and interruption tuning", () => {
     const config = buildDishaAgentConfig({
       ...baseInput,
@@ -109,11 +139,11 @@ describe("buildDishaAgentConfig", () => {
     ).toThrow();
   });
 
-  it("rejects a language outside the Step 3 voice matrix", () => {
+  it("rejects a language outside the configured panel languages", () => {
     expect(() =>
       buildDishaAgentConfig({
         ...baseInput,
-        language: "bn" as "hi",
+        language: "ta" as "hi",
       }),
     ).toThrow();
   });

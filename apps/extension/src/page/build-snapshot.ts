@@ -102,7 +102,7 @@ export function computeSnapshotSignature(
 }
 
 function toCandidate(view: ElementView): ElementCandidate {
-  const id = view.key.slice(0, 64) || "el-unknown";
+  const id = view.key.slice(0, 240) || "css-unknown";
   return {
     id,
     role: view.role.slice(0, 32) || "generic",

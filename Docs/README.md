@@ -71,7 +71,7 @@ What is *not* in the current demo scope (call it roadmap):
 
 Confidence [judgement]: the core loop (talk → page-aware answer → highlight) can work with focused effort **if** we use hosted Bolna for the voice runtime and keep our own source TypeScript. Confidence is low if we add auto-clicking, many sites or many languages.
 
-**Language scope, made explicit.** Bolna lets us mix providers per language: **Soniox** for native code-switching in Hindi/English/Hinglish, **Sarvam `saaras:v4`** for its 12 supported Indic languages plus keyterms, and other Bolna transcribers for the rest. Speech *output* covers roughly 10–11 languages through Bulbul voices [verified — `04-indic-stack-and-providers.md`]. So the build deep-tests Hindi, English and Hinglish, smoke-tests two or three more languages, and degrades the rest to honest text-only guidance. "All 22 eventually" is the product direction, not a demo claim.
+**Language scope, made explicit.** Bolna lets us mix providers per language: **Soniox** for native code-switching in Hindi/English/Hinglish, **Sarvam `saaras:v4`** for Bengali and its other 11 exposed Indic languages plus keyterms, and other Bolna transcribers for the rest. Speech *output* covers roughly 10–11 languages through Bulbul voices [verified — `04-indic-stack-and-providers.md`]. The build deep-tests Hindi, English and Hinglish, smoke-tests **Bengali** (chosen 30 Nov 2026; live samples still pending), and degrades unverified languages to honest text-only guidance. "All 22 eventually" is the product direction, not a demo claim.
 
 **Code-language note.** We use **hosted Bolna, not self-hosted Bolna core**, so **no Python enters our codebase**. Our extension, backend, bridge, typed agent config and background reasoner are all TypeScript. The voice engine itself is a hosted runtime configured by typed JSON we generate from TS — not a TypeScript source file we own. This distinction is deliberate and should be stated to judges.
 
@@ -108,6 +108,8 @@ How one turn flows:
 5. The fast/front LLM speaks only that verified result; the page shows the highlight. `pre_call_message` provides a sub-300 ms acknowledgement while reasoning runs.
 6. If the user interrupts, Bolna's engine/VAD stops playback; the client ducks audio locally, invalidates the old turn ID, cancels pending page work and clears stale highlights, then starts the new turn [implemented 30 Nov 2026; live 10-interruption drill pending].
 
+Page-plan diagnostics are written as redacted newline-delimited JSON to `logs/agent-events.ndjson` (git-ignored) and to the server console with the `[disha-agent-log]` prefix. Each request/response pair records the live snapshot metadata, approved crawl-card metadata when present, and the exact `sayHi` / `sayEn` / `sayBn` text returned to Bolna. It never records credentials, raw snapshot text, OTP fields or full source URLs. The Bolna function route currently logs `flowCard: null` because approved cards are not yet attached there; wiring them is Step 15 scope.
+
 ---
 
 ## 4. Key decisions
@@ -117,7 +119,7 @@ How one turn flows:
 | Code language | **TypeScript in our repo; no Python** | Extension, Next.js, typed config and reasoner share schemas. Hosted Bolna means we never self-host its Python core. | None — locked |
 | Voice runtime | **Hosted Bolna agent** + `@bolna/web-call` v3 in the side panel | Browser WebRTC audio with AEC/NS/AGC, TURN, ephemeral single-use sessions; strong multilingual provider choice [verified 29 Nov 2026]. No agent worker in our repo. | Recorded demo / Gemini Live API (roadmap) |
 | Backend | **Next.js App Router** | `/api/bolna-session` mints sessions, `/api/page/*` are Bolna custom-function targets, WS hub relays to the panel, plus flows, crawl, dashboard and mock portal. No secret in the extension. | A small Express service |
-| Speech to text | **Soniox multilingual** for Hindi/English/Hinglish; **Sarvam `saaras:v4`** for its 12 Indic languages + keyterms | Soniox has native code-switching and per-token language ID; Sarvam v4 is the strongest Indi-focused option on Bolna [verified 29 Nov 2026]. | Other Bolna transcribers per language → text-only |
+| Speech to text | **Soniox multilingual** for Hindi/English/Hinglish; **Sarvam `saaras:v4`** for Bengali + its other 11 exposed Indic languages and keyterms | Soniox has native code-switching and per-token language ID; Sarvam v4 is the strongest Indi-focused option on Bolna [verified 29 Nov 2026]. The generator now switches providers by language [implemented 30 Nov 2026]. | Other Bolna transcribers per language → text-only |
 | Text to speech | **Sarvam Bulbul v4 Flash / v3** inside Bolna | Indian voices, streaming; use v3 for Malayalam/Odia [verified 29 Nov 2026]. | Another Bolna TTS provider → captions-only with disclosure |
 | Turn-taking | **Bolna engine settings**: VAD, endpointing, interruption handling; Web Audio local-speech ducking in panel | Bolna handles turn detection in its runtime; we tune and measure rather than reimplement [verified]. The SDK has no local mic-level event, so ducking uses a second silent mic stream [implemented]. | Push-to-talk button |
 | Two-tier reasoning | **Fast/front LLM speaks; strong reasoner in Next.js returns zod JSON** | Fast acknowledgement via `pre_call_message`, verified step from strong model. Only one TTS owner avoids races [judgement]. | Single LLM with longer replies |
@@ -182,7 +184,7 @@ Why it matches the theme: the hackathon's theme is "Build for India. In your lan
 | "Will departments allow this?" | It runs on the user's side, reads the page like a screen reader, and never submits anything. The roadmap offers an official embed. |
 | "Why not an app?" | Prototype speed. Many users reach these portals on a desktop through cyber cafés or service centres [judgement — validate]. A mobile path comes later. |
 | "Who uses it first?" | Operators who help many people with the same portals, and first-time citizens. [judgement] |
-| "Do you claim all 22 languages?" | We use a provider mix inside Bolna: Soniox for Hindi/English/Hinglish code-switching, Sarvam v4 for the 12 Indic languages it exposes there, others where verified. Voices cover about 10–11. Where there is no voice, Disha shows the step in text and says so. 22 is the direction, not the demo claim. |
+| "Do you claim all 22 languages?" | We use a provider mix inside Bolna: Soniox for Hindi/English/Hinglish code-switching, Sarvam v4 for Bengali and the other 11 Indic languages it exposes there, others where verified. Voices cover about 10–11. Bengali is wired end to end but not native-verified until live samples land. Where there is no voice, Disha shows the step in text and says so. 22 is the direction, not the demo claim. |
 | "Are you scraping government sites?" | We read the page the user is on, like a screen reader. Separately, a polite crawler checks robots.txt and sitemaps for a few public portals to pre-build hand-checked flow cards. No login, CAPTCHA or personal data is collected. See `08-crawling-design.md`. |
 | "What happens when the provider fails?" | Provider switching inside Bolna, bounded bridge timeouts, turn IDs, reconnect, and an honest captions-only mode. Reliability is measured, not hoped for — see `09-reliability-and-evals.md`. |
 | "Why Bolna instead of a TypeScript voice SDK?" | We keep every line of *our* code in TypeScript; Bolna is the hosted runtime, configured by typed JSON we generate. No Python service is in our repo. It also gives us Sarvam v4 and Soniox code-switching without reimplementing telephony/WebRTC. |
@@ -193,7 +195,7 @@ Why it matches the theme: the hackathon's theme is "Build for India. In your lan
 ## 8. What you can honestly claim in the demo
 
 - "Works on any government site *we tested*", not "any site". Offline crawl coverage is a handful of portals, not the whole web.
-- "Understands Hindi, English and Hinglish live, plus <languages you personally verified>." Say "22 languages on speech input" only if you have checked the model card, and never imply 22 speaking voices.
+- "Understands Hindi, English and Hinglish live, plus Bengali as a wired smoke-test pending live verification." Say "22 languages on speech input" only if you have checked the model card, and never imply 22 speaking voices.
 - "Interrupt-able" only after you have tested it on your own mic and speakers (target ≥8/10 in rehearsals).
 - "Guides, never submits." Sensitive fields are never read or sent.
 - "Grounded in the live page" — flow cards from the crawler are hints that are always re-verified against the current page.

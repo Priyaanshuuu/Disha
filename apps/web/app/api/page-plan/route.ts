@@ -4,6 +4,11 @@ import {
   PagePlanApiRequestSchema,
   readReasonerConfig,
 } from "./contract";
+import {
+  buildPagePlanRequestLog,
+  buildPagePlanResponseLog,
+  writeAgentLog,
+} from "../../../lib/agent-telemetry";
 import { planPage } from "./service";
 
 function errorResponse(message: string, status: number): Response {
@@ -21,6 +26,8 @@ export async function POST(request: Request): Promise<Response> {
     return errorResponse("Invalid page-plan request", 400);
   }
 
+  writeAgentLog(buildPagePlanRequestLog(parsedBody.data, "reasoner-direct"));
+
   const result = await planPage(parsedBody.data, readReasonerConfig());
   const responseBody = PlanResultSchema.safeParse(result.plan);
   if (!responseBody.success) {
@@ -28,6 +35,17 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const durationMs = Math.round(performance.now() - startedAt);
+  writeAgentLog(
+    buildPagePlanResponseLog(
+      parsedBody.data,
+      "reasoner-direct",
+      responseBody.data,
+      result.reason,
+      result.cacheHit,
+      durationMs,
+    ),
+  );
+
   return Response.json(responseBody.data, {
     status: 200,
     headers: {

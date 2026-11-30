@@ -74,6 +74,18 @@ describe("language capability matrix", () => {
     expect(english.sttProvider).toBe("soniox");
     expect(hindi.endpointingProfile).toBe("patient");
     expect(english.endpointingProfile).toBe("standard");
+    expect(hindi.bakeOffStatus).toBe("deep-tested");
+    expect(english.bakeOffStatus).toBe("deep-tested");
+  });
+
+  it("marks Bengali as the Step 14 smoke-test language, not native-verified", () => {
+    const bengali = getLanguageCapability("bn");
+
+    expect(supportsVoice("bn")).toBe(true);
+    expect(bengali.sttProvider).toBe("sarvam");
+    expect(bengali.ttsProvider).toBe("bulbul-v4-flash");
+    expect(bengali.bakeOffStatus).toBe("smoke-test");
+    expect(bengali.verifiedByNativeSpeaker).toBe(false);
   });
 
   it("degrades unsupported STT/TTS languages to captions-only", () => {

@@ -6,9 +6,7 @@ import type { Snapshot } from "@disha/shared";
 type SearchRoot = Document | ShadowRoot;
 
 interface TraversalState {
-  nextId: number;
   order: number;
-  usedIds: Set<string>;
 }
 
 const CANDIDATE_SELECTOR = [
@@ -46,10 +44,8 @@ const INTERACTIVE_ROLES = new Set([
   "tab",
   "textbox",
 ]);
-const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
-
 function newState(): TraversalState {
-  return { nextId: 1, order: 0, usedIds: new Set<string>() };
+  return { order: 0 };
 }
 
 function ownerDocument(root: SearchRoot): Document {
@@ -71,7 +67,12 @@ function escapeCss(value: string): string {
   return value.replace(/[^A-Za-z0-9_-]/g, "\\$&");
 }
 
-function cssPath(element: Element): string {
+/**
+ * Stable, read-only selector for a live element. Snapshots must never write to
+ * the page: content scripts run before the host app hydrates, and an injected
+ * attribute would create a React hydration mismatch.
+ */
+export function cssPath(element: Element): string {
   const parts: string[] = [];
   let current: Element | null = element;
 
@@ -97,28 +98,6 @@ function cssPath(element: Element): string {
   }
 
   return parts.join(" > ");
-}
-
-function ensureId(element: Element, state: TraversalState): string {
-  const existing = attr(element, "data-disha-id");
-  if (existing && SAFE_ID.test(existing) && !state.usedIds.has(existing)) {
-    state.usedIds.add(existing);
-    return existing;
-  }
-
-  let id = `el-${state.nextId}`;
-  while (state.usedIds.has(id)) {
-    state.nextId += 1;
-    id = `el-${state.nextId}`;
-  }
-  state.nextId += 1;
-  element.setAttribute("data-disha-id", id);
-  state.usedIds.add(id);
-  return id;
-}
-
-function selectorFor(element: Element, id: string | undefined): string {
-  return id ? `[data-disha-id="${id}"]` : cssPath(element);
 }
 
 function shouldSkipSubtree(element: Element, root: SearchRoot): boolean {
@@ -277,7 +256,7 @@ function createView(
   framePath: string | undefined,
   state: TraversalState,
 ): ElementView | null {
-  const id = ensureId(element, state);
+  const selector = cssPath(element);
   const rect = rectOf(element);
   const label = collectLabelText(element, root);
   const role = inferRole(element);
@@ -293,11 +272,11 @@ function createView(
   });
 
   const view: ElementView = {
-    key: id,
+    key: selector,
     tag: element.tagName.toLowerCase(),
     role,
     name: accessibleName(element, root, label, sensitive),
-    selector: selectorFor(element, id),
+    selector,
     ...(framePath ? { frame: framePath } : {}),
     visible: rect[2] > 0 && rect[3] > 0,
     bbox: rect,
@@ -323,15 +302,15 @@ function frameViews(
   }
 
   const rect = rectOf(iframe);
-  const key = ensureId(iframe, state);
+  const selector = cssPath(iframe);
   views.push({
-    key,
+    key: selector,
     tag: "iframe",
     role: "frame",
     name: childDocument
       ? "Same-origin frame (inspected)"
       : "Cross-origin or unavailable frame (cannot inspect)",
-    selector: selectorFor(iframe, key),
+    selector,
     frame: framePath,
     visible: rect[2] > 0 && rect[3] > 0,
     bbox: rect,

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { panelStateCopy, panelStateReducer } from "./state";
 
+describe("panelStateCopy", () => {
+  it("has Bengali copy for the Step 14 language", () => {
+    expect(panelStateCopy("idle", "bn").title).toBe("প্রস্তুত");
+    expect(panelStateCopy("error", "bn").detail).toContain("টাইপ");
+  });
+});
+
 describe("panelStateReducer", () => {
   it("moves through the voice states on explicit actions", () => {
     expect(panelStateReducer("idle", { type: "voice:start" })).toBe("listening");

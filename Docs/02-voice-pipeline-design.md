@@ -60,11 +60,11 @@ Bolna-side engine settings we tune [verified]:
 
 | Need | Primary | Why | Notes |
 |---|---|---|---|
-| Hindi/English/Hinglish STT | **Soniox multilingual** `stt-rt-v6` (or v5) | Native code-switching, per-token language ID, semantic endpoint detection, web calls at 16 kHz [verified] | Select the multilingual option, not a single language, for Hinglish |
-| Indic STT with domain terms | **Sarvam `saaras:v4`** in Bolna | Keyterms + context, realtime, auto language detection [verified] | Bolna exposes only 12 Indian languages for Sarvam; 11 others fail agent creation with 400 [verified] |
+| Hindi/English/Hinglish STT | **Soniox multilingual** `stt-rt-v6` (or v5) | Native code-switching, per-token language ID, semantic endpoint detection, web calls at 16 kHz [verified] | Generator emits Soniox for `hi`/`en` [implemented 30 Nov 2026] |
+| Indic STT with domain terms | **Sarvam `saaras:v4`** in Bolna | Keyterms + context, realtime, auto language detection [verified] | Generator emits Sarvam for the chosen Step 14 language `bn`; other exposed languages remain pending [implemented] |
 | Other Indian languages | Other Bolna transcribers | Provider mix gives broader coverage | Verify per language in the bake-off |
 | TTS | **Bulbul v4 Flash** where available, **Bulbul v3** for Malayalam/Odia | Indian voices; v4 Flash has 222 voices, v3 has 16 and covers all 11 Bulbul languages [verified] | v4 Flash follows the *script* of the text; keep prompt language and voice aligned |
-| Fast LLM | A cheap/fast Bolna-supported tool-calling model | Owns short replies and speaking | Must follow `sayHi` / `sayEn` verbatim from the reasoner |
+| Fast LLM | A cheap/fast Bolna-supported tool-calling model | Owns short replies and speaking | Must follow `sayHi` / `sayEn` / `sayBn` verbatim from the reasoner |
 | Strong reasoner | Our own Next.js TS route, any strong model | Reads snapshot + flow card, returns structured step | Not a Bolna agent; no audio |
 
 **Code-mixing note:** Bolna's Sarvam transcriber has no `mode` field and transcribes in `transcribe` mode, so English words can return in native script. Soniox is our Hinglish primary precisely because it handles code-switching natively [verified].
@@ -158,8 +158,8 @@ The ack reduces *perceived* latency. The verified answer still depends on the st
 ## 9. Acceptance tests before the voice loop is called done
 
 1. Hinglish utterance with an English button name → Soniox transcript keeps the Latin-script label.
-2. Hindi utterance → `sayHi` is spoken verbatim; no translated button label.
-3. Interrupt 10 times on laptop speakers → ≥8 clean stops, no stale audio.
+2. Hindi utterance → `sayHi` is spoken verbatim; no translated button label. Bengali utterance → `sayBn` is spoken verbatim [fixture ready; live sample pending].
+3. Interrupt 10 times on laptop speakers → ≥8 clean stops, no stale audio [user accepted Step 13 without numbers].
 4. "हाँ-हाँ" does not stop the agent; "रुको" does.
 5. Kill `/api/page-plan` in dev → ack still plays; honest not-found follows; no invented target.
 6. Record ack p50 and answer p50/p95 for 10 turns in `09-reliability-and-evals.md`.

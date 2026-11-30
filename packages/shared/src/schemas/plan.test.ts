@@ -34,4 +34,12 @@ describe("PlanResultSchema", () => {
     delete plan.targetId;
     expect(PlanResultSchema.parse(plan)).toEqual(plan);
   });
+
+  it("accepts an optional Bengali instruction", () => {
+    const plan = {
+      ...successfulPlan,
+      sayBn: "'Check status' বাটনে ক্লিক করব?",
+    };
+    expect(PlanResultSchema.parse(plan)).toEqual(plan);
+  });
 });

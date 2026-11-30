@@ -18,6 +18,7 @@ import {
   panelStateCopy,
   panelStateReducer,
   type PanelAction,
+  type PanelLanguage,
 } from "../shell/state";
 import {
   PanelVoiceClient,
@@ -105,7 +106,7 @@ function postPanelMessage(port: ChromePort, message: PanelToWorker): boolean {
 
 export function App() {
   const [state, dispatch] = useReducer(panelStateReducer, "idle");
-  const [language, setLanguage] = useState<"hi" | "en">("en");
+  const [language, setLanguage] = useState<PanelLanguage>("en");
   const [micConsent, setMicConsent] = useState(false);
   const [typed, setTyped] = useState("");
   const [sentText, setSentText] = useState("");
@@ -285,7 +286,9 @@ export function App() {
     setCallNotice(
       language === "hi"
         ? "व्यवधान मिला। पुराना पेज निर्देश रद्द कर दिया गया।"
-        : "Interruption detected. Stale page guidance was cancelled.",
+        : language === "bn"
+          ? "বাধা পাওয়া গেছে। পুরোনো পেজ নির্দেশনা বাতিল করা হয়েছে।"
+          : "Interruption detected. Stale page guidance was cancelled.",
     );
     dispatch({ type: "interrupt" });
     cancelPageWork(turnId);
@@ -463,6 +466,13 @@ export function App() {
             onClick={() => setLanguage("en")}
           >
             English
+          </button>
+          <button
+            type="button"
+            aria-pressed={language === "bn"}
+            onClick={() => setLanguage("bn")}
+          >
+            বাংলা
           </button>
         </div>
       </header>

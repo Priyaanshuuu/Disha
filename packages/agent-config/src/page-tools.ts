@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { CustomFunction, CustomFunctionValue } from "@disha/shared";
 
-export const PageToolLanguageSchema = z.enum(["hi", "en"]);
+export const PageToolLanguageSchema = z.enum(["hi", "en", "bn"]);
 export type PageToolLanguage = z.infer<typeof PageToolLanguageSchema>;
 
 export const PageToolNameSchema = z.enum([
@@ -37,6 +37,13 @@ const preCallMessages: Record<PageToolLanguage, Record<PageToolName, string>> = 
     page_scroll: "I am bringing that option into view.",
     page_describe: "I am checking that option for you.",
   },
+  bn: {
+    page_plan: "এক সেকেন্ড, আমি পেজটি দেখছি…",
+    page_snapshot: "আমি বর্তমান পেজটি পড়ছি।",
+    page_highlight: "আমি সেই অপশনটি পেজে দেখাচ্ছি।",
+    page_scroll: "আমি সেই অপশনটি দৃশ্যমান করছি।",
+    page_describe: "আমি সেই অপশনটি সম্পর্কে জানছি।",
+  },
 };
 
 const descriptions: Record<PageToolLanguage, Record<PageToolName, string>> = {
@@ -55,6 +62,18 @@ const descriptions: Record<PageToolLanguage, Record<PageToolName, string>> = {
   en: {
     page_plan:
       "Call this before answering anything about the current government page. It reads the live page and returns a short instruction with a target id. Speak only the returned sayEn text and never invent a target.",
+    page_snapshot:
+      "Use only when you need the raw redacted candidate list, or when page_plan says the page is not clear. Never ask the caller for details already visible on the page.",
+    page_highlight:
+      "Use when the caller asks where a control is. Highlight the exact target id from page_plan; do not change any value and do not click.",
+    page_scroll:
+      "Use before highlighting when the target may be off-screen. Scroll only; do not change any value and do not click.",
+    page_describe:
+      "Use when you need the name, role and context of one exact target id from the live snapshot.",
+  },
+  bn: {
+    page_plan:
+      "Call this before answering anything about the current government page. It reads the live page and returns a short instruction with a target id. Speak only the returned sayBn text and never invent a target.",
     page_snapshot:
       "Use only when you need the raw redacted candidate list, or when page_plan says the page is not clear. Never ask the caller for details already visible on the page.",
     page_highlight:

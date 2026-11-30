@@ -4,6 +4,12 @@ import {
   type PlanResult,
 } from "@disha/shared";
 import {
+  buildPagePlanRequestLog,
+  buildPagePlanResponseLog,
+  buildPagePlanUnavailableLog,
+  writeAgentLog,
+} from "../../../../lib/agent-telemetry";
+import {
   createNotFoundPlan,
   readReasonerConfig,
 } from "../../page-plan/contract";
@@ -35,6 +41,7 @@ function planResponse(
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const startedAt = performance.now();
   const rawBody: unknown = await request.json().catch(() => null);
   const parsedBody = PagePlanFunctionRequestSchema.safeParse(rawBody);
   if (!parsedBody.success) {
@@ -63,22 +70,43 @@ export async function POST(request: Request): Promise<Response> {
       snapshot.success && !snapshot.data.ok
         ? snapshot.data.error.code
         : "invalid-live-snapshot";
-    return planResponse(
-      createNotFoundPlan(turnId, `live snapshot ${detail}`),
-      "snapshot-unavailable",
+    const plan = createNotFoundPlan(turnId, `live snapshot ${detail}`);
+    writeAgentLog(
+      buildPagePlanUnavailableLog(
+        {
+          disha_session_id: body.disha_session_id,
+          turnId,
+          language: body.language,
+          hint: body.hint,
+        },
+        "bolna-page-plan",
+        plan,
+        Math.round(performance.now() - startedAt),
+      ),
     );
+    return planResponse(plan, "snapshot-unavailable");
   }
 
-  const result = await planPage(
-    {
-      method: "page_plan",
-      disha_session_id: body.disha_session_id,
-      turnId,
-      language: body.language,
-      hint: body.hint,
-      snapshot: snapshot.data.snapshot,
-    },
-    readReasonerConfig(),
+  const planInput = {
+    method: "page_plan" as const,
+    disha_session_id: body.disha_session_id,
+    turnId,
+    language: body.language,
+    hint: body.hint,
+    snapshot: snapshot.data.snapshot,
+  };
+  writeAgentLog(buildPagePlanRequestLog(planInput, "bolna-page-plan"));
+
+  const result = await planPage(planInput, readReasonerConfig());
+  writeAgentLog(
+    buildPagePlanResponseLog(
+      planInput,
+      "bolna-page-plan",
+      result.plan,
+      result.reason,
+      result.cacheHit,
+      Math.round(performance.now() - startedAt),
+    ),
   );
 
   return planResponse(result.plan, result.reason);

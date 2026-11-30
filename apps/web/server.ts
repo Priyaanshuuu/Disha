@@ -1,9 +1,22 @@
+import { existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import next from "next";
 import { WebSocket, WebSocketServer } from "ws";
 import { type HubSocket } from "./lib/bridge-hub";
 import { BRIDGE_WS_PATH } from "./lib/bridge-protocol";
 import { getBridgeHub } from "./lib/bridge-runtime";
+
+const projectDir = dirname(fileURLToPath(import.meta.url));
+const repoEnvFile = resolve(projectDir, "..", "..", ".env.local");
+if (existsSync(repoEnvFile)) {
+  const loadEnvFile = (
+    process as typeof process & { loadEnvFile?: (filename?: string) => void }
+  ).loadEnvFile;
+  loadEnvFile?.call(process, repoEnvFile);
+  console.log("Loaded repository .env.local for server configuration.");
+}
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = process.env.DISHA_HOST ?? "127.0.0.1";
@@ -65,7 +78,7 @@ server.on("upgrade", (request, socket, head) => {
 
 const app = next({
   dev,
-  dir: process.cwd(),
+  dir: projectDir,
   hostname,
   port,
   httpServer: server,

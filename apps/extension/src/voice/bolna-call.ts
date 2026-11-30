@@ -5,6 +5,7 @@ import {
   type CallState,
   type ErrorCode,
 } from "@bolna/web-call";
+import type { PanelLanguage } from "../shell/state";
 import {
   createBrowserSpeechMonitor,
   type CreateSpeechMonitor,
@@ -52,7 +53,7 @@ export const createBolnaWebCall: CreateBolnaCall = (options) =>
 export interface PanelVoiceClientOptions {
   sessionUrl: string;
   sessionId: string;
-  language: "hi" | "en";
+  language: PanelLanguage;
   createCall: CreateBolnaCall;
   onEvent: (event: VoiceClientEvent) => void;
   audioElement?: DuckableAudio;

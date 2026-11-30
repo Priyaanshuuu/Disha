@@ -40,6 +40,7 @@ type LanguageCapability = {
   verifiedByNativeSpeaker: boolean;
   codeMixingVerifiedByNativeSpeaker?: boolean;
   captionsOnly: boolean;        // true when no trustworthy voice exists
+  bakeOffStatus: 'deep-tested' | 'smoke-test' | 'pending';
 };
 ```
 
@@ -51,7 +52,7 @@ Rules:
 - The other Saaras languages (`ur`, `ne`, `kok`, `ks`, `sd`, `sa`, `sat`, `mni`, `brx`, `mai`, `doi`) fail agent creation on `saaras:v4` and `saaras:v3` `[verified from Bolna docs]`.
 - Verified Bulbul TTS coverage: v4 Flash for `en`, `hi`, `bn`, `ta`, `te`, `gu`, `kn`, `mr`, `pa`; Bulbul v3 for all 11 Bulbul languages, including `ml` and `od` `[verified]`.
 - Deep test: Hindi, English and Hinglish. A native-speaker verdict means a listening check on real generated audio, not reading a provider website. The user listened to a Sarvam call agent and reported the voice as pretty good; this is recorded in `USER_LISTENING_VERDICT` as `acceptable for demo` on 29 Nov 2026. `verifiedByNativeSpeaker` is true for `hi` and `en`; `codeMixingVerifiedByNativeSpeaker` is true for `hi`. This is provider-level user evidence, not a final Bolna agent/voice ID test or an independent panel result.
-- Smoke test two or three more languages with native speakers after final Bolna audio exists. All other languages stay pending and text-only until verified.
+- Smoke test two or three more languages with native speakers after final Bolna audio exists. The user selected **Bengali (`bn`)** for Step 14; it is `bakeOffStatus: 'smoke-test'`, not native-verified, until live samples arrive. All other languages stay pending and text-only until verified.
 
 ## 3. Code mixing
 
@@ -98,11 +99,11 @@ Use the same 10 utterances for every candidate:
 | 2 English task requests | Baseline latency |
 | 2 noisy / soft-spoken samples | Endpointing and STT robustness |
 
-Record: transcript accuracy, label preservation, first-partial/final timings, VAD/endpointing behaviour, TTS naturalness from one native speaker. Write the winners into `language.ts` and update README claims. Do not use real personal data on live portals.
+Record: transcript accuracy, label preservation, first-partial/final timings, VAD/endpointing behaviour, TTS naturalness from one native speaker. The typed harness is `packages/shared/src/language-bake-off.ts`: `BAKE_OFF_UTTERANCES` is the fixed ten-utterance set, `BENGALI_SMOKE_UTTERANCES` is the extra Bengali set, `BakeOffEvidenceSchema` accepts real results, and `buildFidelityTable` / `buildTtsTable` render them without inventing data. Write the winners into `language.ts` and update README claims only after real samples are supplied. Do not use real personal data on live portals.
 
 ## 7. Honest claims after the bake-off
 
-- "Hindi, English and Hinglish live, plus <verified languages>" — use this in the pitch.
+- "Hindi, English and Hinglish live, plus Bengali smoke-test pending verification" — use this in the pitch until live samples upgrade the matrix.
 - "Provider mix across Bolna" — not "Sarvam alone covers everything".
 - "Speech input for the tested languages; speech output for the verified voices only."
 - "Interrupt-able" only after the 10-attempt laptop-speaker test in `09-reliability-and-evals.md`.

@@ -70,6 +70,7 @@ export type PlanReason =
 const NOT_FOUND_SAY = {
   hi: "मुझे यह विकल्प इस पेज पर नहीं दिख रहा। कृपया बताएँ कि आप किस विकल्प को ढूंढ रहे हैं?",
   en: "I can't see that option on this page. Which option are you looking for?",
+  bn: "আমি এই পেজে সেই অপশনটি দেখতে পাচ্ছি না। আপনি কোন অপশনটি খুঁজছেন?",
 } as const;
 
 export function createNotFoundPlan(turnId: string, evidence: string): PlanResult {
@@ -83,6 +84,7 @@ export function createNotFoundPlan(turnId: string, evidence: string): PlanResult
     evidence: safeEvidence,
     sayHi: NOT_FOUND_SAY.hi,
     sayEn: NOT_FOUND_SAY.en,
+    sayBn: NOT_FOUND_SAY.bn,
     notFound: true,
   });
 }
