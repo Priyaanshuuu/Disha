@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { PRIVACY_DISCLOSURE, VOICE_LIMIT_NOTICE } from "./disclosure";
+
+describe("Step 17 disclosures", () => {
+  it("shows the approved privacy consent text in English", () => {
+    expect(PRIVACY_DISCLOSURE.en).toBe(
+      "Disha reads the page you are on to guide you. It never reads password, OTP, Aadhaar or PAN fields, and it never submits anything.",
+    );
+  });
+
+  it("states the same no-read/no-submit rule in Hindi and Bengali", () => {
+    expect(PRIVACY_DISCLOSURE.hi).toContain("पासवर्ड, OTP, आधार या PAN फ़ील्ड नहीं पढ़ती");
+    expect(PRIVACY_DISCLOSURE.bn).toContain("পাসওয়ার্ড, OTP, আধার বা PAN ক্ষেত্র পড়ে না");
+  });
+
+  it("does not promise live captions or unconditional voice", () => {
+    for (const notice of Object.values(VOICE_LIMIT_NOTICE)) {
+      expect(notice.length).toBeGreaterThan(40);
+    }
+    expect(VOICE_LIMIT_NOTICE.en).toContain("microphone permission");
+    expect(VOICE_LIMIT_NOTICE.en).toContain("type below");
+  });
+});

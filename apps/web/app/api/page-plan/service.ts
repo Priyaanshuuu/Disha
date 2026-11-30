@@ -1,7 +1,13 @@
-import { PlanResultSchema, type PlanResult } from "@disha/shared";
+import {
+  classifySafetyRequest,
+  PlanResultSchema,
+  type PlanResult,
+} from "@disha/shared";
 import {
   buildPlanCacheKey,
   createNotFoundPlan,
+  createSafetyRefusalPlan,
+  createSensitiveFieldRefusalPlan,
   MIN_PLAN_CONFIDENCE,
   type PagePlanApiRequest,
   type PlanReason,
@@ -38,6 +44,15 @@ export async function planPage(
   config: ReasonerConfig | null,
   options: PlanPageOptions = {},
 ): Promise<PlanPageResult> {
+  const safety = classifySafetyRequest(input.hint ?? "");
+  if (safety.action === "refuse") {
+    return {
+      plan: createSafetyRefusalPlan(input.turnId, safety),
+      reason: "safety-refusal",
+      cacheHit: false,
+    };
+  }
+
   const cache = options.cache ?? pagePlanCache;
   const cacheKey = buildPlanCacheKey(input);
   const cached = cache.get(cacheKey);
@@ -107,6 +122,13 @@ export async function planPage(
         `live snapshot has no visible candidate ${modelPlan.targetId ?? "unknown"}`,
       ),
       reason: "drift",
+      cacheHit: false,
+    };
+  }
+  if (target.sensitive === true) {
+    return {
+      plan: createSensitiveFieldRefusalPlan(input.turnId),
+      reason: "safety-refusal",
       cacheHit: false,
     };
   }

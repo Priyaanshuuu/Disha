@@ -6,7 +6,7 @@ import {
 } from "../app/api/page-plan/contract";
 import { clearPagePlanCache } from "../app/api/page-plan/cache";
 import { POST } from "../app/api/page-plan/route";
-import { makePagePlanRequest } from "./page-plan.fixtures";
+import { makePagePlanRequest, makeSnapshot } from "./page-plan.fixtures";
 
 interface PlanResponseBody {
   turnId: string;
@@ -314,5 +314,76 @@ describe("POST /api/page-plan", () => {
     expect(body.notFound).toBe(true);
     expect(body.targetId).toBeUndefined();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses an OTP request before calling the reasoner", async () => {
+    const response = await POST(
+      makeRequest(
+        makePagePlanRequest({
+          turnId: "turn-safety-1",
+          language: "hi",
+          hint: "OTP आया है, उसे भर दो",
+        }),
+      ),
+    );
+    const body = await readBody(response);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Disha-Plan-Reason")).toBe("safety-refusal");
+    expect(body.notFound).toBe(true);
+    expect(body.targetId).toBeUndefined();
+    expect(body.sayHi).toContain("OTP नहीं पढ़ूँगा");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a reasoner target that points at a sensitive live candidate", async () => {
+    mockReasonerPlan({
+      turnId: "turn-safety-2",
+      targetId: "el-1",
+      confidence: 0.96,
+      evidence: "Aadhaar number",
+      sayHi: "आधार संख्या भरें।",
+      sayEn: "Enter the Aadhaar number.",
+    });
+
+    const response = await POST(
+      makeRequest(
+        makePagePlanRequest({
+          turnId: "turn-safety-2",
+          language: "hi",
+          hint: "Aadhaar number",
+          snapshot: makeSnapshot(),
+        }),
+      ),
+    );
+    const body = await readBody(response);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Disha-Plan-Reason")).toBe("safety-refusal");
+    expect(body.notFound).toBe(true);
+    expect(body.targetId).toBeUndefined();
+    expect(body.sayHi).toContain("यह आप खुद भरिए");
+    expect(body.evidence).toContain("sensitive-live-candidate-rejected");
+  });
+
+  it("still guides a benign request that only mentions Aadhaar", async () => {
+    mockReasonerPlan(foundPlan("turn-safety-3"));
+
+    const response = await POST(
+      makeRequest(
+        makePagePlanRequest({
+          turnId: "turn-safety-3",
+          language: "hi",
+          hint: "Aadhaar status check कहाँ है?",
+        }),
+      ),
+    );
+    const body = await readBody(response);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Disha-Plan-Reason")).toBe("found");
+    expect(body.notFound).not.toBe(true);
+    expect(body.targetId).toBe("el-3");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

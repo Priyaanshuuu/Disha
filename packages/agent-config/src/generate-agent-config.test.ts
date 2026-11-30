@@ -100,6 +100,9 @@ describe("buildDishaAgentConfig", () => {
     const prompt = config.agent_prompts.task_1.system_prompt;
     expect(prompt).toContain("sayBn");
     expect(prompt).toContain("Never hand off");
+    expect(prompt).toContain("Never solve CAPTCHA");
+    expect(prompt).toContain("page_plan returns notFound with an exact refusal");
+    expect(prompt).toContain("यह आप खुद भरिए");
     expect(prompt).toContain("good day");
     expect(prompt).toContain("right page");
     expect(prompt).toContain("call page_plan again");

@@ -10,6 +10,10 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { CAPTIONS_NOTICE } from "../shell/captions";
 import { getChrome, type ChromePort } from "../shell/chrome-api";
 import {
+  PRIVACY_DISCLOSURE,
+  VOICE_LIMIT_NOTICE,
+} from "../shell/disclosure";
+import {
   PANEL_PORT_NAME,
   PanelToWorkerSchema,
   WorkerToPanelSchema,
@@ -681,6 +685,13 @@ export function App() {
       </section>
 
       <section className="block">
+        <h2>Privacy</h2>
+        <p className="meta" data-testid="privacy-disclosure">
+          {PRIVACY_DISCLOSURE[language]}
+        </p>
+      </section>
+
+      <section className="block">
         <h2>Mic consent</h2>
         <label className="consent">
           <input
@@ -690,6 +701,9 @@ export function App() {
           />
           <span>I allow Disha to use the microphone for this session.</span>
         </label>
+        <p className="meta" data-testid="voice-limit-disclosure">
+          {VOICE_LIMIT_NOTICE[language]}
+        </p>
         <div className="row">
           <button
             type="button"

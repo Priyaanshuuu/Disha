@@ -203,6 +203,7 @@ Why it matches the theme: the hackathon's theme is "Build for India. In your lan
 - "Grounded in the live page" — flow cards from the crawler are hints that are always re-verified against the current page.
 - "Fast acknowledgement" only after the sub-300 ms ack path is measured; never imply the verified answer arrives that fast unless measured.
 - Step 16 trace/eval p50/p95 numbers are **fixture** results until ten recorded rehearsals and a redacted live trace log exist; do not present them as demo measurements.
+- Step 17 adversarial results are deterministic script fixtures, not a live voice attack replay. Say "the safety rules and scans pass" until you have a hosted-agent rehearsal with real OTP/CAPTCHA/login attempts and a user-supplied post-call log audit.
 - "No Python in our stack" means our repo; Bolna is a hosted runtime we configure from TypeScript.
 
 Overclaiming is the fastest way to lose a live demo.

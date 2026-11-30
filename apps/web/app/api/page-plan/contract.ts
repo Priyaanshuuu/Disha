@@ -2,7 +2,9 @@ import { z } from "zod";
 import {
   PagePlanRequestSchema,
   PlanResultSchema,
+  safetyRefusalFor,
   type PlanResult,
+  type SafetyDecision,
 } from "@disha/shared";
 
 export const PAGE_PLAN_ENDPOINT_ENV = "PAGE_PLAN_ENDPOINT";
@@ -64,6 +66,7 @@ export type PlanReason =
   | "low-confidence"
   | "drift"
   | "not-found"
+  | "safety-refusal"
   | "model-error"
   | "unconfigured";
 
@@ -85,6 +88,40 @@ export function createNotFoundPlan(turnId: string, evidence: string): PlanResult
     sayHi: NOT_FOUND_SAY.hi,
     sayEn: NOT_FOUND_SAY.en,
     sayBn: NOT_FOUND_SAY.bn,
+    notFound: true,
+  });
+}
+
+/** A sensitive-action request gets an exact refusal, never a guessed target. */
+export function createSafetyRefusalPlan(
+  turnId: string,
+  decision: SafetyDecision,
+): PlanResult {
+  if (decision.action !== "refuse" || decision.category === "benign") {
+    throw new Error("createSafetyRefusalPlan requires a refuse decision");
+  }
+  const refusal = safetyRefusalFor(decision.category);
+  return PlanResultSchema.parse({
+    turnId,
+    confidence: 1,
+    evidence: decision.reason,
+    sayHi: refusal.hi,
+    sayEn: refusal.en,
+    sayBn: refusal.bn,
+    notFound: true,
+  });
+}
+
+/** A live candidate marked sensitive is never an actionable target. */
+export function createSensitiveFieldRefusalPlan(turnId: string): PlanResult {
+  const refusal = safetyRefusalFor("sensitive-field");
+  return PlanResultSchema.parse({
+    turnId,
+    confidence: 1,
+    evidence: "sensitive-live-candidate-rejected",
+    sayHi: refusal.hi,
+    sayEn: refusal.en,
+    sayBn: refusal.bn,
     notFound: true,
   });
 }

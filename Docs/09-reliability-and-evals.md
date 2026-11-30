@@ -157,8 +157,8 @@ Ship the demo only if all of these are true:
 - [ ] Each target flow completed ≥9/10.
 - [ ] Barge-in ≥8/10 on the actual demo laptop and speakers.
 - [ ] Ack p50 <300 ms and answer p50 ≤1.4 s / p95 ≤2.5 s measured.
-- [ ] Zero sensitive values in snapshots, bridge payloads, logs or recorded output.
-- [ ] Deliberate failure fired a fallback or an honest not-found; no invented target.
+- [ ] Zero sensitive values in snapshots, bridge payloads, logs or recorded output (`npm run scan:safety --workspace @disha/web` and `npm run scan:trace-log --workspace @disha/web` are clean on deterministic fixtures; live post-call audit still pending).
+- [ ] Deliberate failure fired a fallback or an honest not-found; no invented target. The 14-utterance Step 17 script passes deterministically; live adversarial refusal through the hosted agent is still pending.
 - [ ] Network blip recovered without manual restart.
 - [ ] Captions status is either live-validated or explicitly approved as reduced.
 - [ ] Mock portal and backup video verified offline.

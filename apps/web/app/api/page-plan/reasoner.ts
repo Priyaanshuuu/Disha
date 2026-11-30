@@ -46,6 +46,8 @@ const SYSTEM_PROMPT = [
   "If the live snapshot contains a matching visible control, return targetId even when the URL changed or the approved flow card has no further step. Use notFound only when no candidate in the live snapshot matches the intent.",
   "If the intent is to continue after navigation, choose the next visible control on the current page instead of repeating the navigation instruction.",
   "Never claim the caller is on the right page unless targetId is returned from the live snapshot.",
+  "Never return a targetId for a candidate with sensitive true; return notFound true with evidence 'sensitive-live-candidate-rejected' and speak the short self-fill refusal.",
+  "Never propose typing, reading, submitting, paying or solving an OTP, Aadhaar, PAN, password, card/CVV, CAPTCHA, login or final-submit control.",
   "If two controls look equally likely, set confidence below 0.7 and prefer notFound with one clarifying question.",
 ].join("\n");
 
