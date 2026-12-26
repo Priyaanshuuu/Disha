@@ -150,6 +150,8 @@ Step 15 grounding uses two demo portals chosen on 30 Nov 2026: **UIDAI** (`uidai
 | `09-reliability-and-evals.md` | State machine, SLOs, fallbacks, observability, tests and rehearsals | Before touching reliability logic |
 | `steps.md` | Ordered build steps and the analyze → validate → approve protocol | **Before writing any code; one step at a time** |
 | `10-sarvam-submission-gap-analysis.md` | Gap analysis vs uncDoIt (hackathon winner) and Sarvam-focused submission checklist | Before packaging/submitting for Sarvam |
+| `plan.md` | **Plan B (selected):** full realtime Sarvam execution plan (Saaras WS STT + 105B-conversations + Bulbul WS TTS), budget, steps, reliability/testing | When implementing the final hackathon version |
+| `step-step.md` | Approval-gated execution checklist for Plan B (one step at a time, test/run/report before next step) | During implementation |
 | `DOCKER.md` (repo root) | One-command Docker/Compose startup | When cloning the repo for a quick demo |
 | `Disha-Submission-Pack.pdf` (repo root) | Submission-ready PDF summary with evidence labels and claim boundaries | When submitting or explaining the project |
 | `Docs/Disha-Submission-Pack.html` | Editable print source for the submission PDF | When updating the submission pack |
