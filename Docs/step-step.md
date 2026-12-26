@@ -15,7 +15,8 @@
 ## Global guardrails
 
 - Keep Sarvam key server-side only (`SARVAM_API_KEY` in env, never in extension/client bundle/logs).
-- Never read/type/submit OTP, Aadhaar, PAN, password, card/CVV, CAPTCHA, or payment fields.
+- Never read/type/submit sensitive data: OTP, Aadhaar, PAN, password, card/CVV, credentials, personal IDs. User fills all sensitive fields.
+- Disha may execute non-sensitive actions (click/select/navigate/submit non-sensitive forms) after target validation and with clear logging/confirmation where appropriate.
 - Redact secret values before logs/snapshots/model prompts; do not erase useful page labels.
 - Snapshot is source of truth; planner may only target IDs present in the latest snapshot.
 - No live claim without evidence (no "works" unless tested).
@@ -119,15 +120,17 @@ npm run typecheck
 
 ---
 
-## Step 2 — Fix safety over-refusal
+## Step 2 — Fix safety over-refusal + action policy
 
-**Goal:** allow normal guidance ("Aadhaar status check kahaan hai?") but refuse secret entry/reading/submission.
+**Goal:** allow normal guidance and non-sensitive actions; block sensitive data entry/reading only.
 
 **Work:**
-- Tighten classifier to intent = read/type/share/submit/solve secret.
+- Tighten classifier to intent = read/type/share/solve secret/sensitive-field value.
 - Do not refuse plain locate/check/download/status/help requests.
-- Keep deterministic refusal text.
-- Ensure page-plan service still blocks sensitive target IDs.
+- Allow non-sensitive actions (click/select/navigate/submit) via planner action mode; require target validation.
+- Never auto-fill sensitive fields; prompt user to fill them.
+- Keep deterministic refusal text for sensitive-data requests.
+- Ensure page-plan service blocks sensitive target IDs for auto-fill/auto-read.
 
 **Files (likely):**
 - `packages/shared/src/safety.ts`
@@ -144,8 +147,9 @@ npm run typecheck
 
 **Pass criteria:**
 - "Mujhe Aadhaar status dekhna hai" / "PAN Aadhaar link status" style queries are guided.
-- "Mera Aadhaar number bhar do" / "OTP batao" / "password type karo" are refused.
-- Sensitive live candidate still cannot be returned as actionable target.
+- "Mera Aadhaar number bhar do" / "OTP batao" / "password type karo" are refused for auto-fill/read (user must fill).
+- Non-sensitive click/submit actions can be planned/executed.
+- Sensitive live candidate still cannot be auto-filled.
 
 **Manual check:** try 3 benign + 3 refusal prompts through page-plan tests/route.
 
@@ -266,19 +270,22 @@ npm run typecheck
 
 ## Step 6 — Panel voice session (REST path, end-to-end)
 
-**Goal:** user can speak/type -> Disha plans -> Disha speaks/highlights using Sarvam REST path.
+**Goal:** user can speak/type -> Disha plans -> Disha speaks/highlights/acts using Sarvam REST path.
 
 **Work:**
 - Replace Bolna call-start dependency with Disha voice session flow.
 - Push-to-talk recording in panel; send audio to `/api/voice/stt`.
 - Send transcript + snapshot to page-plan; speak result via `/api/voice/tts`.
+- Add action executor for non-sensitive targets: click/select/navigate/submit (validated target only). 
+- For sensitive fields, never type; highlight and instruct user to fill manually.
 - Wire "Type instead" to same plan pipeline.
-- Keep UI states simple: idle/listening/thinking/speaking/waiting/error.
+- Keep UI states simple: idle/listening/thinking/speaking/acting/waiting/error.
 
 **Files (likely):**
 - `apps/extension/src/side-panel/App.tsx`
 - `apps/extension/src/voice/*` (replace/refactor)
 - `apps/extension/src/shell/*` (message wiring)
+- `apps/extension/src/page/*` (action executor)
 - `apps/web/app/api/page/*` (only if needed)
 - tests in extension/web.
 
@@ -289,22 +296,23 @@ npm run test --workspace @disha/web
 npm run typecheck
 ```
 
-**Manual check:** on mock portal, typed request and spoken request both produce a highlight + spoken instruction.
+**Manual check:** on mock portal, typed/spoken request can highlight and execute a non-sensitive click; sensitive input is only highlighted/instructed.
 
 **Approval gate:** "Step 6 approved".
 
 ---
 
-## Step 7 — Auto-advance loop
+## Step 7 — Auto-advance + action loop
 
-**Goal:** after user completes the highlighted action, Disha moves to next step automatically.
+**Goal:** after Disha executes a non-sensitive action (or user completes a required sensitive step), Disha moves to next step automatically.
 
 **Work:**
-- Detect highlighted element click and page signature change.
+- Detect action-executed, highlighted element click, and page signature change.
 - Dedupe by `sessionId + stepId + reason`.
-- On advance trigger: fetch fresh snapshot -> plan next step -> speak/highlight.
-- Input rule: advance on blur/Enter when non-empty; never per keystroke.
-- Keep manual Next/Replay controls.
+- On advance trigger: fetch fresh snapshot -> plan next step -> speak/highlight/act.
+- Input rule: sensitive fields are user-filled; advance on blur/Enter when non-empty, never per keystroke.
+- Non-sensitive buttons/links/submits can be auto-clicked by Disha when validated.
+- Keep manual Next/Replay/Stop controls.
 
 **Files (likely):**
 - `apps/extension/src/page/change-detection.ts`
@@ -319,7 +327,7 @@ npm run test --workspace @disha/extension
 npm run typecheck
 ```
 
-**Manual check:** complete one step on mock portal; next step appears without speaking again.
+**Manual check:** on mock portal, Disha clicks a non-sensitive control and automatically advances; for a sensitive input it waits for user.
 
 **Approval gate:** "Step 7 approved".
 

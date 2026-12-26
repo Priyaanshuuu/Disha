@@ -1,13 +1,15 @@
 export const SENSITIVE_FIELD_NAME = "sensitive input";
 
 const ASCII_SENSITIVE_LABEL =
-  /\b(?:aadhaar(?:number|no)?|aadhar(?:number|no)?|pan(?:card|number)?|otp(?:code)?|one[-\s]?time(?:password|code)?|password\w*|passcode\w*|cvv\w*|cvc\w*|card(?:number)?|credit\s*card|debit\s*card|pin(?:code)?)\b/i;
+  /\b(?:aadhaar(?:\s*(?:number|no|card))?|aadhar(?:\s*(?:number|no|card))?|pan(?:\s*(?:card|number|no))?|otp(?:\s*code)?|one[-\s]?time(?:\s*(?:password|code))?|password\w*|passcode\w*|cvv\w*|cvc\w*|card\s*(?:number|no)|credit\s*card|debit\s*card|pin(?:\s*code)?|security\s*code)\b/i;
 const DEVANAGARI_SENSITIVE_LABEL =
-  /आधार|पैन|ओटीपी|वन[-\s]?टाइम|पासवर्ड|सीवीवी|कार्ड|पिन/u;
+  /आधार\s*(?:नंबर|संख्या|कार्ड)?|पैन\s*(?:नंबर|संख्या|कार्ड)?|ओटीपी|वन[-\s]?टाइम|पासवर्ड|सीवीवी|कार्ड\s*नंबर|पिन/u;
 
 const AADHAAR_VALUE = /\b\d{4}\s?\d{4}\s?\d{4}\b/g;
 const PAN_VALUE = /\b[A-Z]{5}\d{4}[A-Z]\b/g;
 const CARD_VALUE = /\b(?:\d[ -]?){13,19}\b/g;
+const SECRET_VALUE_AFTER_LABEL =
+  /\b(otp|one[-\s]?time(?:\s*(?:password|code))?|password|passcode|cvv|cvc|pin|security\s*code|ओटीपी|पासवर्ड|सीवीवी|पिन)\b([^\dA-Za-z]{0,12})([A-Za-z0-9-]{4,})/giu;
 const AUTOCOMPLETE_SENSITIVE = /(?:^|\s)(?:otp|one-time-code|current-password|new-password|cc-)/i;
 
 function hasSensitiveLabel(value: string): boolean {
@@ -26,6 +28,8 @@ export interface SensitiveFieldSignals {
   ariaLabel?: string;
   title?: string;
   placeholder?: string;
+  /** When false, label-based matches do not mark normal links/buttons as secret fields. */
+  control?: boolean;
 }
 
 /**
@@ -43,6 +47,12 @@ export function isSensitiveField(signals: SensitiveFieldSignals): boolean {
     return true;
   }
 
+  // Non-control elements (links/buttons/headings) may mention Aadhaar/PAN in labels
+  // without being secret-entry fields. Only form controls are label-classified.
+  if (signals.control === false) {
+    return false;
+  }
+
   return [
     signals.name,
     signals.id,
@@ -53,17 +63,10 @@ export function isSensitiveField(signals: SensitiveFieldSignals): boolean {
   ].some((value) => hasSensitiveLabel(value ?? ""));
 }
 
-/** Removes values that could be secrets from any text before it leaves the page. */
+/** Removes secret values from text before it leaves the page. Labels are preserved. */
 export function redactText(value: string): string {
-  const lines = value.split(/\r?\n/).map((line) => {
-    const match =
-      line.match(ASCII_SENSITIVE_LABEL) ??
-      line.match(DEVANAGARI_SENSITIVE_LABEL);
-    return match ? `${match[0]} [redacted]` : line;
-  });
-
-  return lines
-    .join("\n")
+  return value
+    .replace(SECRET_VALUE_AFTER_LABEL, (_match, label: string, gap: string) => `${label}${gap}[redacted]`)
     .replace(AADHAAR_VALUE, "[redacted]")
     .replace(PAN_VALUE, "[redacted]")
     .replace(CARD_VALUE, "[redacted]")

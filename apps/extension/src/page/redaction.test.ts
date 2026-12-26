@@ -29,17 +29,24 @@ describe("isSensitiveField", () => {
         type: "text",
         name: "applicantName",
         label: "Applicant name",
+        control: true,
       }),
     ).toBe(false);
     expect(
-      isSensitiveField({ type: "search", placeholder: "Search schemes" }),
+      isSensitiveField({ type: "search", placeholder: "Search schemes", control: true }),
     ).toBe(false);
-    expect(isSensitiveField({ id: "submitApplication" })).toBe(false);
+    expect(isSensitiveField({ id: "submitApplication", control: false })).toBe(false);
+  });
+
+  it("does not mark normal links/buttons sensitive just because they mention Aadhaar/PAN", () => {
+    expect(isSensitiveField({ label: "Download Aadhaar", control: false })).toBe(false);
+    expect(isSensitiveField({ label: "Check Aadhaar Status", control: false })).toBe(false);
+    expect(isSensitiveField({ title: "PAN Aadhaar link status", control: false })).toBe(false);
   });
 });
 
 describe("redactText", () => {
-  it("removes Aadhaar, PAN and card values", () => {
+  it("removes Aadhaar, PAN and card values but keeps labels", () => {
     const text = [
       "Applicant record",
       "Aadhaar: 1234 5678 9012",
@@ -52,24 +59,35 @@ describe("redactText", () => {
     expect(redacted).not.toContain("ABCDE1234F");
     expect(redacted).not.toContain("4111 1111 1111 1111");
     expect(redacted).toContain("Applicant record");
+    expect(redacted).toContain("Aadhaar:");
   });
 
-  it("removes whole lines that could contain typed secrets", () => {
+  it("redacts secret values after keywords but keeps surrounding text", () => {
     const redacted = redactText(
       "OTP 826431\nService available in Hindi\nPassword hunter2!",
     );
 
     expect(redacted).not.toContain("826431");
     expect(redacted).not.toContain("hunter2");
+    expect(redacted).toContain("OTP [redacted]");
+    expect(redacted).toContain("Password [redacted]");
     expect(redacted).toContain("Service available in Hindi");
+  });
+
+  it("preserves normal Aadhaar/PAN guidance labels", () => {
+    const redacted = redactText(
+      "Download Aadhaar\nCheck Aadhaar Status\nPAN Aadhaar link status",
+    );
+    expect(redacted).toContain("Download Aadhaar");
+    expect(redacted).toContain("Check Aadhaar Status");
+    expect(redacted).toContain("PAN Aadhaar link status");
   });
 });
 
 describe("redactCandidateName", () => {
-  it("redacts sensitive-looking labels even when called directly", () => {
-    expect(redactCandidateName("Aadhaar number", "textbox")).toBe(
-      "Aadhaar [redacted]",
-    );
+  it("keeps normal labels and only redacts secret values", () => {
+    expect(redactCandidateName("Aadhaar number", "textbox")).toBe("Aadhaar number");
+    expect(redactCandidateName("Download Aadhaar", "link")).toBe("Download Aadhaar");
     expect(SENSITIVE_FIELD_NAME).toBe("sensitive input");
   });
 

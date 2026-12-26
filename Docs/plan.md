@@ -15,7 +15,8 @@ Make Disha the safest, most demo-ready voice guide for Indian government portals
 - Disha reads the live page (redacted), finds the right control, highlights it, and speaks one short next step.
 - User acts; Disha advances automatically.
 - User can interrupt mid-speech; Disha stops and listens.
-- Disha never reads/types/submits sensitive data.
+- Sensitive data is filled only by the user (OTP, Aadhaar, PAN, password, card/CVV, credentials, personal identifiers).
+- Disha can perform non-sensitive actions for the user (click controls/buttons, navigate, select options, submit non-sensitive forms) when confidence is high; sensitive fields must still be user-filled.
 - Sarvam powers the runtime AI stack (STT + LLM + TTS).
 
 ## 1. Sarvam capabilities to use (verified)
@@ -80,7 +81,7 @@ Browser plays audio + highlights target
 - **Server owns Sarvam keys and sessions.** Extension never talks to Sarvam directly.
 - **One active turn at a time per session.** New speech cancels old turn (`turnId`).
 - **Snapshot is source of truth.** Planner may only target candidate IDs present in latest snapshot.
-- **Safety before TTS.** Refusals are deterministic and never depend on model style.
+- **Safety before action.** Sensitive values are never read/typed/submitted by Disha; user fills them. Disha may execute non-sensitive clicks/actions.
 - **Barge-in is physical.** Stop local playback immediately; close Bulbul WS; ignore late planner/TTS events.
 - **Fallback is silent but ready.** If realtime WS fails, switch to REST STT/TTS without changing UI contract.
 
@@ -94,9 +95,9 @@ Browser plays audio + highlights target
 6. STT emits `transcript.final`: backend creates new `turnId`, snapshots current page (or uses latest fresh snapshot), runs safety/planner.
 7. Planner (105B-conversations, JSON schema) returns:
    ```json
-   {"targetId":"e12","confidence":0.91,"say":"Check Aadhaar Status पर टैप करें।","lang":"hi-IN","evidence":"link: Check Aadhaar Status","notFound":false}
+   {"targetId":"e12","confidence":0.91,"action":"click","say":"Check Aadhaar Status पर टैप करें।","lang":"hi-IN","evidence":"link: Check Aadhaar Status","notFound":false}
    ```
-8. Backend validates target exists, visible, non-sensitive. If invalid => notFound response.
+8. Backend validates target exists and is visible. If target/action is sensitive data entry, Disha asks user to fill it and does not type it. Non-sensitive actions (including submit/click) may be executed by Disha.
 9. Backend opens/uses Bulbul WS, sends `config`, then `text`, then `flush`; streams audio chunks to browser.
 10. Browser plays chunks; on click/page signature change sends event; backend plans next step automatically.
 11. On `end`/timeout/error, close sockets cleanly and expose reconnect.
@@ -136,7 +137,7 @@ Browser plays audio + highlights target
 6. **Planner on Sarvam 105B-conversations.**
    - Replace planner provider with Sarvam chat completions.
    - Strict JSON schema response.
-   - Prompt constraints: pick existing candidate id only; 1-2 short sentences; no secrets; no submit/click instructions that imply automation.
+   - Prompt constraints: pick existing candidate id only; 1-2 short sentences; no secrets; never auto-fill sensitive fields; non-sensitive actions may be executed.
    - Files: `apps/web/app/api/page-plan/contract.ts`, `reasoner.ts`, `service.ts`.
 
 7. **Voice API routes.**
@@ -205,7 +206,8 @@ Browser plays audio + highlights target
 | Barge-in race | stale turnId/audio seq | Ignore stale chunks/results. |
 | Credits exhausted | 402 | Surface clear banner; disable paid calls; keep manual demo mode. |
 | Rate limit | 429 | Backoff, retry budgeted. |
-| Sensitive action request | safety classifier | Deterministic refusal + self-fill instruction. |
+| Sensitive data entry request | safety classifier / sensitive field | Disha does not type/read; instructs user to fill. |
+| Non-sensitive action request | planner confidence + target validation | Disha may click/submit/select; confirm/log action. |
 | Page drift | signature changed | Re-snapshot before planning. |
 
 Observability (redacted): request IDs, WS close codes, STT/planner/TTS latency, turnId, cancel reason, confidence, notFound reason, estimated credits used. No secrets, no form values.

@@ -170,6 +170,14 @@ function isInteractive(element: Element, role: string): boolean {
   );
 }
 
+function isSecretEntryControl(element: Element, role: string): boolean {
+  const tag = element.tagName.toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") {
+    return true;
+  }
+  return role === "textbox" || role === "searchbox" || role === "spinbutton" || role === "combobox";
+}
+
 function collectLabelText(element: Element, root: SearchRoot): string | undefined {
   const document = ownerDocument(root);
   const parts: string[] = [];
@@ -260,6 +268,7 @@ function createView(
   const rect = rectOf(element);
   const label = collectLabelText(element, root);
   const role = inferRole(element);
+  const control = isSecretEntryControl(element, role);
   const sensitive = isSensitiveField({
     type: attr(element, "type"),
     autocomplete: attr(element, "autocomplete"),
@@ -269,6 +278,7 @@ function createView(
     ariaLabel: attr(element, "aria-label"),
     title: attr(element, "title"),
     placeholder: attr(element, "placeholder"),
+    control,
   });
 
   const view: ElementView = {
