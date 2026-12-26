@@ -1,4 +1,4 @@
-import type { CallState } from "@bolna/web-call";
+﻿import type { CallState } from "@bolna/web-call";
 import {
   PageSnapshotRequestSchema,
   PageSnapshotResponseSchema,
@@ -409,9 +409,9 @@ export function App() {
     setInterruptions((count) => count + 1);
     setCallNotice(
       language === "hi"
-        ? "व्यवधान मिला। पुराना पेज निर्देश रद्द कर दिया गया।"
+        ? "à¤µà¥à¤¯à¤µà¤§à¤¾à¤¨ à¤®à¤¿à¤²à¤¾à¥¤ à¤ªà¥à¤°à¤¾à¤¨à¤¾ à¤ªà¥‡à¤œ à¤¨à¤¿à¤°à¥à¤¦à¥‡à¤¶ à¤°à¤¦à¥à¤¦ à¤•à¤° à¤¦à¤¿à¤¯à¤¾ à¤—à¤¯à¤¾à¥¤"
         : language === "bn"
-          ? "বাধা পাওয়া গেছে। পুরোনো পেজ নির্দেশনা বাতিল করা হয়েছে।"
+          ? "à¦¬à¦¾à¦§à¦¾ à¦ªà¦¾à¦“à¦¯à¦¼à¦¾ à¦—à§‡à¦›à§‡à¥¤ à¦ªà§à¦°à§‹à¦¨à§‹ à¦ªà§‡à¦œ à¦¨à¦¿à¦°à§à¦¦à§‡à¦¶à¦¨à¦¾ à¦¬à¦¾à¦¤à¦¿à¦² à¦•à¦°à¦¾ à¦¹à¦¯à¦¼à§‡à¦›à§‡à¥¤"
           : "Interruption detected. Stale page guidance was cancelled.",
     );
     dispatch({ type: "interrupt" });
@@ -622,21 +622,21 @@ export function App() {
       data-interruptions={interruptions}
     >
       <audio ref={audioRef} aria-hidden="true" />
+
       <header className="header">
-        <div>
-          <h1>Disha</h1>
-          <p>Your guide on government websites</p>
+        <div className="brand">
+          <div className="brand-mark" aria-hidden="true">
+            <span className="material-symbols-outlined">explore</span>
+          </div>
+          <div>
+            <p className="brand-name">Disha</p>
+            <p className="brand-sub">Your guide on government websites</p>
+          </div>
         </div>
         <div className="language" aria-label="Language">
           <button
             type="button"
-            aria-pressed={language === "hi"}
-            onClick={() => setLanguage("hi")}
-          >
-            हिंदी
-          </button>
-          <button
-            type="button"
+            className="lang-chip"
             aria-pressed={language === "en"}
             onClick={() => setLanguage("en")}
           >
@@ -644,6 +644,15 @@ export function App() {
           </button>
           <button
             type="button"
+            className="lang-chip"
+            aria-pressed={language === "hi"}
+            onClick={() => setLanguage("hi")}
+          >
+            हिंदी
+          </button>
+          <button
+            type="button"
+            className="lang-chip"
             aria-pressed={language === "bn"}
             onClick={() => setLanguage("bn")}
           >
@@ -652,196 +661,245 @@ export function App() {
         </div>
       </header>
 
-      <section className="status" role="status" aria-live="polite" data-testid="panel-state">
-        <div className="status-copy">
-          <strong>{copy.title}</strong>
-          <span>{copy.detail}</span>
+      <div className="context-bar">
+        <div className="context-left">
+          <span className="dot" aria-hidden="true" />
+          <span className="context-url" title={context.title || "No page detected"}>
+            {context.title || "No page detected"}
+          </span>
         </div>
-        <div className="voice-badge">
-          <div
-            className="orb"
-            data-testid="voice-orb"
-            data-ducked={ducked}
-            style={{ transform: `scale(${voiceOrbScale(orbLevel)})` }}
-          />
-          <span data-testid="call-state">{callState}</span>
-        </div>
-      </section>
+        <span className="context-status">
+          {state === "error" ? "Needs attention" : turnState !== "idle" ? "Working" : "Ready to guide"}
+        </span>
+      </div>
 
-      <section className="block">
-        <h2>State controls</h2>
-        <div className="state-grid">
-          {STATE_BUTTONS.map((item) => (
-            <button
-              key={item.state}
-              type="button"
-              aria-pressed={state === item.state}
-              onClick={() => dispatch(item.action)}
-            >
-              {item.label}
+      <div className="content">
+        <section className="hero" aria-live="polite">
+          <div className="hero-top">
+            <span className="step-pill">
+              {turnState === "idle" ? "Ready" : turnState.replace(/-/g, " ")}
+            </span>
+            <div className="voice-badge">
+              <div
+                className="orb"
+                data-testid="voice-orb"
+                data-ducked={ducked}
+                style={{ transform: `scale(${voiceOrbScale(orbLevel)})` }}
+              />
+              <span data-testid="call-state">{callState}</span>
+            </div>
+          </div>
+
+          <div className="status-copy" data-testid="panel-state">
+            <strong>{copy.title}</strong>
+            <span>{copy.detail}</span>
+          </div>
+
+          <div className="btn-row">
+            <button type="button" className="btn btn-primary" onClick={inspectPage}>
+              <span className="material-symbols-outlined" aria-hidden="true">travel_explore</span>
+              Inspect page
             </button>
-          ))}
-        </div>
-      </section>
+            <button type="button" className="btn btn-secondary" onClick={reset}>
+              Reset
+            </button>
+          </div>
+          <p className="meta" data-testid="page-context" style={{ marginTop: 0 }}>
+            {context.title || "No page detected"}
+          </p>
+        </section>
 
-      <section className="block">
-        <h2>Privacy</h2>
-        <p className="meta" data-testid="privacy-disclosure">
-          {PRIVACY_DISCLOSURE[language]}
-        </p>
-      </section>
+        <section className="card">
+          <p className="section-label">What do you want to do on this page?</p>
+          <div className="input-row">
+            <input
+              className="input"
+              aria-label="Type your question"
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              placeholder="e.g. Where is the status button?"
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  sendText();
+                }
+              }}
+            />
+            <button type="button" className="btn btn-primary" onClick={sendText}>
+              Send
+            </button>
+          </div>
+          <div className="chips" style={{ marginTop: 10 }}>
+            {[
+              "Check application status",
+              "Download Aadhaar",
+              "Where do I click next?",
+            ].map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                className="suggest-chip"
+                onClick={() => setTyped(suggestion)}
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+          {sentText ? (
+            <p className="sent" data-testid="sent-text">
+              You typed: {sentText}
+            </p>
+          ) : null}
+          <p className="meta">Type a request for now. Voice and live guidance will connect in the next steps.</p>
+        </section>
 
-      <section className="block">
-        <h2>Mic consent</h2>
-        <label className="consent">
-          <input
-            type="checkbox"
-            checked={micConsent}
-            onChange={(event) => setMicConsent(event.target.checked)}
-          />
-          <span>I allow Disha to use the microphone for this session.</span>
-        </label>
-        <p className="meta" data-testid="voice-limit-disclosure">
-          {VOICE_LIMIT_NOTICE[language]}
-        </p>
-        <div className="row">
-          <button
-            type="button"
-            disabled={!micConsent || callInProgress}
-            onClick={startVoice}
-          >
-            Start voice
-          </button>
-          <button
-            type="button"
-            disabled={!callInProgress}
-            onClick={stopVoice}
-          >
-            Stop voice
-          </button>
-        </div>
-        {runId ? (
-          <p className="meta" data-testid="run-id">Run {runId}</p>
-        ) : null}
-        {callNotice ? (
-          <p className="call-notice" role="alert" data-testid="voice-notice">
-            {callNotice}
+        <section className="card">
+          <p className="section-label">Voice (beta)</p>
+          <p className="meta" data-testid="privacy-disclosure" style={{ marginTop: 0 }}>
+            {PRIVACY_DISCLOSURE[language]}
+          </p>
+          <label className="consent" style={{ marginTop: 10 }}>
+            <input
+              type="checkbox"
+              checked={micConsent}
+              onChange={(event) => setMicConsent(event.target.checked)}
+            />
+            <span>I allow Disha to use the microphone for this session.</span>
+          </label>
+          <p className="meta" data-testid="voice-limit-disclosure">
+            {VOICE_LIMIT_NOTICE[language]}
+          </p>
+          <div className="btn-row" style={{ marginTop: 10 }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={!micConsent || callInProgress}
+              onClick={startVoice}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">mic</span>
+              Start voice
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={!callInProgress}
+              onClick={stopVoice}
+            >
+              Stop voice
+            </button>
+          </div>
+          {runId ? (
+            <p className="meta" data-testid="run-id">Run {runId}</p>
+          ) : null}
+          {callNotice ? (
+            <p className="call-notice" role="alert" data-testid="voice-notice">
+              {callNotice}
+            </p>
+          ) : null}
+          <p className="meta" data-testid="interruption-state">
+            Interruptions {interruptions} Â· ducked {ducked ? "yes" : "no"}
+          </p>
+          <p className="meta" data-testid="captions-disclosure">
+            {CAPTIONS_NOTICE[language]}
+          </p>
+        </section>
+
+        <section className="card soft">
+          <p className="section-label">Page details</p>
+          <p className="page-name">{context.title || "No page detected"}</p>
+          <p className="meta">
+            {snapshotInfo
+              ? `${snapshotInfo.candidates} candidates Â· ${snapshotInfo.bytes} bytes${snapshotInfo.truncated ? " Â· truncated" : ""}`
+              : "No snapshot yet"}
+          </p>
+          {context.signature ? (
+            <p className="meta">Signature {context.signature}</p>
+          ) : null}
+          <div className="btn-row" style={{ marginTop: 10 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              data-testid="simulate-interrupt"
+              onClick={() => handleBargeIn(currentTurnRef.current ?? undefined)}
+            >
+              Simulate interrupt
+            </button>
+          </div>
+        </section>
+
+        {notice ? (
+          <p className="notice error" role="alert">
+            {notice}
           </p>
         ) : null}
-        <p className="meta" data-testid="interruption-state">
-          Interruptions {interruptions} · ducked {ducked ? "yes" : "no"}
-        </p>
-      </section>
 
-      <section className="block">
-        <h2>Voice service</h2>
-        <label className="field-label" htmlFor="backend-origin">
-          Next.js backend origin
-        </label>
-        <input
-          id="backend-origin"
-          aria-label="Disha backend origin"
-          value={backendOriginInput}
-          onChange={(event) => setBackendOriginInput(event.target.value)}
-          onBlur={() => {
-            const origin = normalizeBackendOrigin(backendOriginInput);
-            setBackendOriginInput(origin);
-            setBackendOrigin(origin);
-          }}
-          placeholder="http://localhost:3000"
-        />
-        <p className="meta">Mint endpoint: {sessionUrl}</p>
-        {localToolOrigin ? (
-          <p className="call-notice" data-testid="tool-origin-warning">
-            If the hosted agent&apos;s page-tool URLs use this origin, Bolna&apos;s
-            cloud cannot reach a localhost address. Publish the app over HTTPS and
-            regenerate the agent with that public origin.
+        <details className="card soft" data-testid="dev-trace-overlay">
+          <summary>Settings & dev trace</summary>
+          <div style={{ marginTop: 12 }}>
+            <label className="field-label" htmlFor="backend-origin">
+              Next.js backend origin
+            </label>
+            <input
+              id="backend-origin"
+              className="input"
+              aria-label="Disha backend origin"
+              value={backendOriginInput}
+              onChange={(event) => setBackendOriginInput(event.target.value)}
+              onBlur={() => {
+                const origin = normalizeBackendOrigin(backendOriginInput);
+                setBackendOriginInput(origin);
+                setBackendOrigin(origin);
+              }}
+              placeholder="http://localhost:3000"
+            />
+            <p className="meta">Mint endpoint: {sessionUrl}</p>
+            {localToolOrigin ? (
+              <p className="call-notice" data-testid="tool-origin-warning">
+                If the hosted agent&apos;s page-tool URLs use this origin, Bolna&apos;s
+                cloud cannot reach a localhost address. Publish the app over HTTPS and
+                regenerate the agent with that public origin.
+              </p>
+            ) : null}
+          </div>
+
+          <div className="divider" style={{ margin: "14px 0" }} />
+          <p className="section-label" style={{ marginBottom: 8 }}>State controls (debug)</p>
+          <div className="btn-row">
+            {STATE_BUTTONS.map((item) => (
+              <button
+                key={item.state}
+                type="button"
+                className={state === item.state ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm"}
+                aria-pressed={state === item.state}
+                onClick={() => dispatch(item.action)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <p className="meta" data-testid="turn-state" style={{ marginTop: 12 }}>
+            Turn {turnState}
           </p>
-        ) : null}
-      </section>
+          <pre className="meta" data-testid="trace-summary">
+            {formatTraceSummary(traceEvents)}
+          </pre>
+          <ul className="trace-list" data-testid="trace-events">
+            {traceEvents.slice(-8).map((event) => (
+              <li key={`${event.ts}-${event.stage}-${event.turnId}`}>
+                {event.stage} Â· {event.outcome}
+                {event.durationMs === undefined ? "" : ` Â· ${Math.round(event.durationMs)} ms`}
+              </li>
+            ))}
+          </ul>
+        </details>
+      </div>
 
-      <section className="block">
-        <h2>Captions</h2>
-        <p className="meta" data-testid="captions-disclosure">
-          {CAPTIONS_NOTICE[language]}
-        </p>
-      </section>
-
-      <section className="block">
-        <h2>Type instead</h2>
-        <div className="row">
-          <input
-            aria-label="Type your question"
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            placeholder="e.g. Where is the status button?"
-          />
-          <button type="button" onClick={sendText}>
-            Send
-          </button>
-        </div>
-        {sentText ? (
-          <p className="sent" data-testid="sent-text">
-            You typed: {sentText}
-          </p>
-        ) : null}
-      </section>
-
-      <section className="block">
-        <h2>Page</h2>
-        <div className="row">
-          <button type="button" onClick={inspectPage}>
-            Inspect page
-          </button>
-          <button
-            type="button"
-            data-testid="simulate-interrupt"
-            onClick={() => handleBargeIn(currentTurnRef.current ?? undefined)}
-          >
-            Simulate interrupt
-          </button>
-          <button type="button" onClick={reset}>
-            Reset
-          </button>
-        </div>
-        <p className="page-name" data-testid="page-context">
-          {context.title || "No page detected"}
-        </p>
-        <p className="meta">
-          {snapshotInfo
-            ? `${snapshotInfo.candidates} candidates · ${snapshotInfo.bytes} bytes${snapshotInfo.truncated ? " · truncated" : ""}`
-            : "No snapshot yet"}
-        </p>
-        {context.signature ? (
-          <p className="meta">Signature {context.signature}</p>
-        ) : null}
-      </section>
-
-      {notice ? (
-        <p className="notice" role="alert">
-          {notice}
-        </p>
-      ) : null}
-
-      <details className="block" data-testid="dev-trace-overlay">
-        <summary>Dev trace</summary>
-        <p className="meta" data-testid="turn-state">
-          Turn {turnState}
-        </p>
-        <pre className="meta" data-testid="trace-summary">
-          {formatTraceSummary(traceEvents)}
-        </pre>
-        <ul className="meta" data-testid="trace-events">
-          {traceEvents.slice(-8).map((event) => (
-            <li key={`${event.ts}-${event.stage}-${event.turnId}`}>
-              {event.stage} · {event.outcome}
-              {event.durationMs === undefined ? "" : ` · ${Math.round(event.durationMs)} ms`}
-            </li>
-          ))}
-        </ul>
-      </details>
-
-      <footer className="footer">Session {sessionId.slice(0, 12)}</footer>
+      <footer className="footer">
+        <span>Session {sessionId.slice(0, 12)}</span>
+        <span>Disha side panel</span>
+      </footer>
     </main>
   );
 }
+
