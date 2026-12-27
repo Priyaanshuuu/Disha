@@ -11,12 +11,19 @@ const needles = [
   { label: "PAGE_PLAN_API_KEY", value: "PAGE_PLAN_API_KEY" },
   { label: "PAGE_PLAN_ENDPOINT", value: "PAGE_PLAN_ENDPOINT" },
   { label: "PAGE_PLAN_MODEL", value: "PAGE_PLAN_MODEL" },
+  { label: "SARVAM_API_KEY", value: "SARVAM_API_KEY" },
+  { label: "SARVAM_BASE_URL", value: "SARVAM_BASE_URL" },
+  { label: "SARVAM_CHAT_MODEL", value: "SARVAM_CHAT_MODEL" },
+  { label: "SARVAM_STT_MODEL", value: "SARVAM_STT_MODEL" },
+  { label: "SARVAM_TTS_MODEL", value: "SARVAM_TTS_MODEL" },
+  { label: "SARVAM_TTS_VOICE", value: "SARVAM_TTS_VOICE" },
 ];
 
 for (const name of [
   "BOLNA_API_KEY",
   "BOLNA_AGENT_ID",
   "PAGE_PLAN_API_KEY",
+  "SARVAM_API_KEY",
 ]) {
   const value = process.env[name];
   if (value && value.length >= 8) {
