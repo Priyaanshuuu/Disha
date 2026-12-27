@@ -19,6 +19,7 @@ import {
   type PlanCache,
 } from "./cache";
 import { ReasonerError, requestReasonerPlan } from "./reasoner";
+import { findFlowCard } from "../../../lib/knowledge";
 
 export interface PlanPageOptions {
   fetchImpl?: typeof fetch;
@@ -53,12 +54,29 @@ export async function planPage(
     };
   }
 
+  // Knowledge grounding (Step 11): attach a matching approved flow card when missing.
+  const knowledge = input.flowCard
+    ? null
+    : findFlowCard({ url: input.snapshot.url, title: input.snapshot.title, hint: input.hint });
+  const resolvedInput: PagePlanApiRequest = knowledge
+    ? { ...input, flowCard: knowledge.flowCard }
+    : input;
+  if (knowledge) {
+    console.info("[disha-knowledge] flowCard selected", {
+      turnId: input.turnId,
+      flowCardId: knowledge.flowCard.id,
+      score: knowledge.score,
+      reason: knowledge.reason,
+      url: input.snapshot.url,
+    });
+  }
+
   const cache = options.cache ?? pagePlanCache;
-  const cacheKey = buildPlanCacheKey(input);
+  const cacheKey = buildPlanCacheKey(resolvedInput);
   const cached = cache.get(cacheKey);
   if (cached) {
     return {
-      plan: restoreCachedPlan(cached, input.turnId),
+      plan: restoreCachedPlan(cached, resolvedInput.turnId),
       reason: "cache-hit",
       cacheHit: true,
     };
@@ -66,7 +84,7 @@ export async function planPage(
 
   if (!config) {
     return {
-      plan: createNotFoundPlan(input.turnId, "reasoner is not configured"),
+      plan: createNotFoundPlan(resolvedInput.turnId, "reasoner is not configured"),
       reason: "unconfigured",
       cacheHit: false,
     };
@@ -75,14 +93,14 @@ export async function planPage(
   let modelPlan: PlanResult;
   try {
     modelPlan = await requestReasonerPlan(
-      input,
+      resolvedInput,
       config,
       options.fetchImpl,
     );
   } catch (error) {
     return {
       plan: createNotFoundPlan(
-        input.turnId,
+        resolvedInput.turnId,
         `reasoner ${reasonerErrorCode(error)}`,
       ),
       reason: "model-error",
@@ -93,7 +111,7 @@ export async function planPage(
   if (modelPlan.notFound === true) {
     return {
       plan: createNotFoundPlan(
-        input.turnId,
+        resolvedInput.turnId,
         "no live candidate matched the request",
       ),
       reason: "not-found",
@@ -104,7 +122,7 @@ export async function planPage(
   if (modelPlan.confidence < MIN_PLAN_CONFIDENCE) {
     return {
       plan: createNotFoundPlan(
-        input.turnId,
+        resolvedInput.turnId,
         "ambiguous live candidates",
       ),
       reason: "low-confidence",
@@ -112,13 +130,13 @@ export async function planPage(
     };
   }
 
-  const target = input.snapshot.candidates.find(
+  const target = resolvedInput.snapshot.candidates.find(
     (candidate) => candidate.id === modelPlan.targetId,
   );
   if (!target || !target.visible || !target.interactive) {
     return {
       plan: createNotFoundPlan(
-        input.turnId,
+        resolvedInput.turnId,
         `live snapshot has no visible candidate ${modelPlan.targetId ?? "unknown"}`,
       ),
       reason: "drift",
@@ -127,7 +145,7 @@ export async function planPage(
   }
   if (target.sensitive === true) {
     return {
-      plan: createSensitiveFieldRefusalPlan(input.turnId),
+      plan: createSensitiveFieldRefusalPlan(resolvedInput.turnId),
       reason: "safety-refusal",
       cacheHit: false,
     };

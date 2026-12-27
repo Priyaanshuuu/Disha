@@ -1,0 +1,32 @@
+{
+  "id": "generic-gov-status",
+  "portal": "generic government portal",
+  "goal": "Find status/check/download actions on a government portal",
+  "languageHints": ["en", "hi", "bn"],
+  "steps": [
+    {
+      "intent": "Find status or check status button",
+      "match": { "nameIncludes": ["Check status", "Track status", "Status"] },
+      "selectorHints": [],
+      "sensitive": false,
+      "say": {
+        "hi-IN": "Status ya Check status option par click kariye.",
+        "en-IN": "Click the Status or Check status option."
+      }
+    },
+    {
+      "intent": "Find login button",
+      "match": { "nameIncludes": ["Login", "Sign in"] },
+      "selectorHints": [],
+      "sensitive": false,
+      "say": {
+        "hi-IN": "Login ya Sign in button par click kariye.",
+        "en-IN": "Click Login or Sign in."
+      }
+    }
+  ],
+  "sourceUrls": ["https://uidai.gov.in/en"],
+  "crawledAt": "2026-12-28T00:00:00.000Z",
+  "approvedBy": "disha-team",
+  "approvedAt": "2026-12-28T00:00:00.000Z"
+}

@@ -1,0 +1,42 @@
+{
+  "id": "uidai-home",
+  "portal": "uidai.gov.in",
+  "goal": "Find common Aadhaar services on UIDAI website",
+  "languageHints": ["en", "hi"],
+  "steps": [
+    {
+      "intent": "Open My Aadhaar or Aadhaar services section",
+      "match": { "nameIncludes": ["My Aadhaar", "Aadhaar Services"], "role": "link" },
+      "selectorHints": [],
+      "sensitive": false,
+      "say": {
+        "hi-IN": "My Aadhaar ya Aadhaar services link par click kariye.",
+        "en-IN": "Click the My Aadhaar or Aadhaar services link."
+      }
+    },
+    {
+      "intent": "Find login or download option",
+      "match": { "nameIncludes": ["Login", "Download Aadhaar"], "role": "link" },
+      "selectorHints": [],
+      "sensitive": false,
+      "say": {
+        "hi-IN": "Login ya Download Aadhaar option par click kariye.",
+        "en-IN": "Click Login or Download Aadhaar."
+      }
+    },
+    {
+      "intent": "Aadhaar number/OTP fields are user-filled",
+      "match": { "nameIncludes": ["Aadhaar", "OTP"] },
+      "selectorHints": [],
+      "sensitive": true,
+      "say": {
+        "hi-IN": "Aadhaar number ya OTP aap khud bhariye. Main secret details nahi bharungi.",
+        "en-IN": "Please fill Aadhaar number or OTP yourself. I won’t enter secret details."
+      }
+    }
+  ],
+  "sourceUrls": ["https://uidai.gov.in/en", "https://myaadhaar.uidai.gov.in/"],
+  "crawledAt": "2026-12-28T00:00:00.000Z",
+  "approvedBy": "disha-team",
+  "approvedAt": "2026-12-28T00:00:00.000Z"
+}

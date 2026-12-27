@@ -1,0 +1,32 @@
+{
+  "id": "mock-portal-status",
+  "portal": "localhost mock portal",
+  "goal": "Check application status on the local demo portal",
+  "languageHints": ["en", "hi", "bn"],
+  "steps": [
+    {
+      "intent": "Find the status check button on the mock portal",
+      "match": { "nameIncludes": ["Check status"], "role": "button" },
+      "selectorHints": [],
+      "sensitive": false,
+      "say": {
+        "hi-IN": "Check status button dabaiye.",
+        "en-IN": "Press the Check status button."
+      }
+    },
+    {
+      "intent": "Aadhaar number field (user fills)",
+      "match": { "nameIncludes": ["Aadhaar number"], "role": "textbox" },
+      "selectorHints": [],
+      "sensitive": true,
+      "say": {
+        "hi-IN": "Aadhaar number aap khud bhariye. Main ise type nahi karungi.",
+        "en-IN": "Please enter the Aadhaar number yourself. I won’t type it."
+      }
+    }
+  ],
+  "sourceUrls": ["http://localhost:3000/mock-portal"],
+  "crawledAt": "2026-12-28T00:00:00.000Z",
+  "approvedBy": "disha-team",
+  "approvedAt": "2026-12-28T00:00:00.000Z"
+}
