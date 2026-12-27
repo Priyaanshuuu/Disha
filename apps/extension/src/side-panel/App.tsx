@@ -158,6 +158,12 @@ export function App() {
   const inspectStartedAtRef = useRef<number | null>(null);
   const lastAgentSpeechAtRef = useRef<number | null>(null);
   const portRef = useRef<ChromePort | null>(null);
+  const pendingIntentRef = useRef<string | null>(null);
+  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const runPlanRef = useRef<((intent: string, snapshot: unknown) => Promise<void>) | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<BlobPart[]>([]);
   const connectedRef = useRef(false);
   const reconnectAttemptsRef = useRef(0);
   const voiceRef = useRef<PanelVoiceClient | null>(null);
@@ -316,8 +322,14 @@ export function App() {
         truncated: snapshot.truncated,
       });
       setNotice("");
-      dispatch({ type: "speak" });
-      transitionTurn({ type: "target-shown" }, "target-verified");
+      const pendingIntent = pendingIntentRef.current;
+      if (pendingIntent) {
+        pendingIntentRef.current = null;
+        void runPlanRef.current?.(pendingIntent, snapshot);
+      } else {
+        dispatch({ type: "speak" });
+        transitionTurn({ type: "target-shown" }, "target-verified");
+      }
     };
 
     port.onMessage.addListener(onMessage);
@@ -585,6 +597,174 @@ export function App() {
     });
   };
 
+  const speakText = async (text: string): Promise<void> => {
+    const clean = text.trim();
+    if (!clean) return;
+    try {
+      const origin = normalizeBackendOrigin(backendOriginInput);
+      const res = await fetch(`${origin}/api/voice/tts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: clean, language }),
+      });
+      if (!res.ok) throw new Error(`tts-${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = ttsAudioRef.current ?? new Audio();
+      ttsAudioRef.current = audio;
+      audio.pause();
+      audio.src = url;
+      dispatch({ type: "speak" });
+      void audio.play().catch(() => undefined);
+      audio.onended = () => {
+        URL.revokeObjectURL(url);
+      };
+    } catch {
+      // best-effort
+    }
+  };
+
+  const highlightTarget = (targetId: string, label: string): void => {
+    const port = portRef.current;
+    if (!port || !connectedRef.current) return;
+    const turnId = currentTurnRef.current ?? createPrefixedId("turn");
+    postPanelMessage(port, {
+      type: "panel:bridge",
+      sessionId,
+      requestId: createPrefixedId("req"),
+      request: {
+        method: "page_highlight",
+        disha_session_id: sessionId,
+        turnId,
+        id: targetId,
+        tooltip: label,
+        lang: language,
+        durationMs: 15000,
+      },
+    });
+  };
+
+  const runPlanForIntent = async (intent: string, snapshot: unknown): Promise<void> => {
+    const origin = normalizeBackendOrigin(backendOriginInput);
+    const turnId = currentTurnRef.current ?? createPrefixedId("turn");
+    dispatch({ type: "think" });
+    try {
+      const res = await fetch(`${origin}/api/page-plan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          method: "page_plan",
+          disha_session_id: sessionId,
+          turnId,
+          language,
+          hint: intent,
+          snapshot,
+        }),
+      });
+      const plan = await res.json() as any;
+      const say = language === "hi" ? (plan.sayHi || plan.sayEn) : language === "bn" ? (plan.sayBn || plan.sayEn) : (plan.sayEn || plan.sayHi);
+      if (plan?.targetId && plan?.notFound !== true) {
+        highlightTarget(plan.targetId, say || plan.evidence || "Next step");
+        setNotice(say || "");
+        // Step 6: execute non-sensitive click actions only.
+        const target = (snapshot as any)?.candidates?.find((c: any) => c?.id === plan.targetId);
+        const sensitive = Boolean(target?.sensitive);
+        const role = String(target?.role ?? "").toLowerCase();
+        const clickable = ["button", "link", "tab", "menuitem", "checkbox", "radio", "switch"].includes(role);
+        if (!sensitive && clickable && plan?.action === "click") {
+          const port = portRef.current;
+          if (port && connectedRef.current) {
+            postPanelMessage(port, {
+              type: "panel:bridge",
+              sessionId,
+              requestId: createPrefixedId("req"),
+              request: {
+                method: "page_click",
+                disha_session_id: sessionId,
+                turnId,
+                id: plan.targetId,
+              },
+            });
+          }
+        }
+      } else {
+        setNotice(say || "I could not find that option on this page.");
+      }
+      emitTrace("reasoner", plan?.notFound ? "failure" : "success", plan?.notFound ? "not-found" : "found", {
+        turnId,
+        detail: plan?.evidence,
+        confidence: typeof plan?.confidence === "number" ? plan.confidence : undefined,
+      });
+      await speakText(say || "");
+    } catch {
+      setNotice("Could not get a plan. Check backend connection.");
+      dispatch({ type: "error" });
+      transitionTurn({ type: "problem" }, "plan-request-failed");
+    }
+  };
+  runPlanRef.current = runPlanForIntent;
+
+  const requestGuidance = (intent: string): void => {
+    const clean = intent.trim();
+    if (!clean) return;
+    pendingIntentRef.current = clean;
+    inspectPage();
+  };
+
+  const startRecording = async (): Promise<void> => {
+    if (isRecording) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      recordedChunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) recordedChunksRef.current.push(e.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setIsRecording(false);
+        const blob = new Blob(recordedChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        recordedChunksRef.current = [];
+        if (blob.size < 1000) return;
+        dispatch({ type: "think" });
+        try {
+          const origin = normalizeBackendOrigin(backendOriginInput);
+          const fd = new FormData();
+          fd.append("file", blob, "speech.webm");
+          fd.append("language", language);
+          const res = await fetch(`${origin}/api/voice/stt`, { method: "POST", body: fd });
+          if (!res.ok) throw new Error(`stt-${res.status}`);
+          const data = await res.json() as any;
+          const transcript = String(data?.transcript ?? "").trim();
+          if (!transcript) {
+            setNotice("I couldn't hear that clearly. Please try again.");
+            dispatch({ type: "error" });
+            return;
+          }
+          setSentText(transcript);
+          requestGuidance(transcript);
+        } catch {
+          setNotice("Voice input failed. Check backend connection.");
+          dispatch({ type: "error" });
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecording(true);
+      dispatch({ type: "voice:start" });
+    } catch {
+      setNotice("Microphone permission was blocked.");
+      dispatch({ type: "error" });
+    }
+  };
+
+  const stopRecording = (): void => {
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      recorder.stop();
+    }
+  };
+
   const sendText = (): void => {
     const value = typed.trim();
     if (!value) {
@@ -593,6 +773,7 @@ export function App() {
     setSentText(value);
     setTyped("");
     dispatch({ type: "text" });
+    requestGuidance(value);
   };
 
   const reset = (): void => {
@@ -739,7 +920,12 @@ export function App() {
                 key={suggestion}
                 type="button"
                 className="suggest-chip"
-                onClick={() => setTyped(suggestion)}
+                onClick={() => {
+                  setTyped(suggestion);
+                  setSentText(suggestion);
+                  dispatch({ type: "text" });
+                  requestGuidance(suggestion);
+                }}
               >
                 {suggestion}
               </button>
@@ -773,7 +959,7 @@ export function App() {
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              disabled={!micConsent || callInProgress}
+              disabled={!micConsent || callInProgress || isRecording}
               onClick={startVoice}
             >
               <span className="material-symbols-outlined" aria-hidden="true">mic</span>
@@ -787,7 +973,21 @@ export function App() {
             >
               Stop voice
             </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              data-testid="rest-record"
+              disabled={!micConsent || callInProgress}
+              onClick={() => {
+                if (isRecording) stopRecording();
+                else void startRecording();
+              }}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">{isRecording ? "stop_circle" : "radio_button_checked"}</span>
+              {isRecording ? "Stop recording" : "Ask by voice"}
+            </button>
           </div>
+          {isRecording ? <p className="meta" role="status">Listening... tap Stop recording when done.</p> : null}
           {runId ? (
             <p className="meta" data-testid="run-id">Run {runId}</p>
           ) : null}
@@ -797,7 +997,7 @@ export function App() {
             </p>
           ) : null}
           <p className="meta" data-testid="interruption-state">
-            Interruptions {interruptions} Â· ducked {ducked ? "yes" : "no"}
+            Interruptions {interruptions} · ducked {ducked ? "yes" : "no"}
           </p>
           <p className="meta" data-testid="captions-disclosure">
             {CAPTIONS_NOTICE[language]}
@@ -809,7 +1009,7 @@ export function App() {
           <p className="page-name">{context.title || "No page detected"}</p>
           <p className="meta">
             {snapshotInfo
-              ? `${snapshotInfo.candidates} candidates Â· ${snapshotInfo.bytes} bytes${snapshotInfo.truncated ? " Â· truncated" : ""}`
+              ? `${snapshotInfo.candidates} candidates · ${snapshotInfo.bytes} bytes${snapshotInfo.truncated ? " · truncated" : ""}`
               : "No snapshot yet"}
           </p>
           {context.signature ? (
@@ -887,8 +1087,8 @@ export function App() {
           <ul className="trace-list" data-testid="trace-events">
             {traceEvents.slice(-8).map((event) => (
               <li key={`${event.ts}-${event.stage}-${event.turnId}`}>
-                {event.stage} Â· {event.outcome}
-                {event.durationMs === undefined ? "" : ` Â· ${Math.round(event.durationMs)} ms`}
+                {event.stage} · {event.outcome}
+                {event.durationMs === undefined ? "" : ` · ${Math.round(event.durationMs)} ms`}
               </li>
             ))}
           </ul>

@@ -3,7 +3,12 @@ import { z } from "zod";
 export const BOLNA_SESSION_ENDPOINT = "https://api.bolna.ai/web-call/session";
 export const BOLNA_API_KEY_ENV = "BOLNA_API_KEY";
 export const BOLNA_AGENT_ID_ENV = "BOLNA_AGENT_ID";
-export const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const;
+export const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store",
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+} as const;
 
 export const DishaSessionIdSchema = z
   .string()

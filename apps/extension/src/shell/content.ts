@@ -118,6 +118,37 @@ export function startContent(
           context: pageDocument.title,
         };
       }
+      case "page_click": {
+        const target = findDishaElement(pageDocument, request.id);
+        if (!target) {
+          return bridgeError(
+            request,
+            "TARGET_NOT_FOUND",
+            "That element is not in the live page snapshot.",
+          );
+        }
+        const el = target as HTMLElement;
+        const tag = el.tagName.toLowerCase();
+        const type = (el.getAttribute("type") || "").toLowerCase();
+        const sensitiveType = ["password", "email", "tel", "number", "search", "text", "url"];
+        const isTextEntry = tag === "textarea" || el.isContentEditable || (tag === "input" && sensitiveType.includes(type || "text"));
+        if (isTextEntry) {
+          return bridgeError(
+            request,
+            "SENSITIVE_TARGET",
+            "This field needs to be filled by you. Disha will not type sensitive information.",
+          );
+        }
+        el.scrollIntoView?.({ block: "center", inline: "nearest" });
+        el.click();
+        return {
+          ok: true,
+          method: "page_click",
+          disha_session_id: request.disha_session_id,
+          turnId: request.turnId,
+          clicked: true,
+        };
+      }
       case "page_plan":
         return bridgeError(
           request,

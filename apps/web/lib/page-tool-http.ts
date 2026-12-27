@@ -10,7 +10,12 @@ import {
 import { DishaSessionIdSchema } from "./bridge-protocol";
 import { getBridgeHub } from "./bridge-runtime";
 
-export const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const;
+export const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store",
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+} as const;
 
 const turnIdInput = z.string().max(128).optional();
 const elementId = z.string().min(1).max(128);

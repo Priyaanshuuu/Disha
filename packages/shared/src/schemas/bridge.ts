@@ -48,6 +48,15 @@ export const PageDescribeRequestSchema = z
   })
   .strict();
 
+export const PageClickRequestSchema = z
+  .object({
+    method: z.literal("page_click"),
+    disha_session_id: dishaSessionId,
+    turnId,
+    id: elementId,
+  })
+  .strict();
+
 export const PagePlanRequestSchema = z
   .object({
     method: z.literal("page_plan"),
@@ -73,6 +82,7 @@ export const BridgeRequestSchema = z.discriminatedUnion("method", [
   PageHighlightRequestSchema,
   PageScrollRequestSchema,
   PageDescribeRequestSchema,
+  PageClickRequestSchema,
   PagePlanRequestSchema,
   PageStateEventSchema,
 ]);
@@ -82,6 +92,7 @@ export type PageSnapshotRequest = z.infer<typeof PageSnapshotRequestSchema>;
 export type PageHighlightRequest = z.infer<typeof PageHighlightRequestSchema>;
 export type PageScrollRequest = z.infer<typeof PageScrollRequestSchema>;
 export type PageDescribeRequest = z.infer<typeof PageDescribeRequestSchema>;
+export type PageClickRequest = z.infer<typeof PageClickRequestSchema>;
 export type PageStateEvent = z.infer<typeof PageStateEventSchema>;
 
 const successBase = {
@@ -123,6 +134,14 @@ export const PageDescribeResponseSchema = z
   })
   .strict();
 
+export const PageClickResponseSchema = z
+  .object({
+    ...successBase,
+    method: z.literal("page_click"),
+    clicked: z.boolean(),
+  })
+  .strict();
+
 export const PagePlanResponseSchema = z
   .object({
     ...successBase,
@@ -146,6 +165,7 @@ export const BridgeErrorResponseSchema = z
       "page_highlight",
       "page_scroll",
       "page_describe",
+      "page_click",
       "page_plan",
       "page_state",
     ]),
@@ -165,6 +185,7 @@ export const BridgeResponseSchema = z.union([
   PageHighlightResponseSchema,
   PageScrollResponseSchema,
   PageDescribeResponseSchema,
+  PageClickResponseSchema,
   PagePlanResponseSchema,
   PageStateResponseSchema,
   BridgeErrorResponseSchema,

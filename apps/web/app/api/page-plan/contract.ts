@@ -17,7 +17,12 @@ export { SARVAM_API_KEY_ENV, SARVAM_CHAT_MODEL_ENV } from "../../../lib/sarvam";
 
 export const REASONER_TIMEOUT_MS = 8_000;
 export const MIN_PLAN_CONFIDENCE = 0.7;
-export const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const;
+export const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+} as const;
+export const NO_STORE_HEADERS = { "Cache-Control": "no-store", ...CORS_HEADERS } as const;
 
 /**
  * The client may pass a short restatement of the caller's request. It is part

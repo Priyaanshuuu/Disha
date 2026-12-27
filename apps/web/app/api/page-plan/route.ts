@@ -18,6 +18,10 @@ function errorResponse(message: string, status: number): Response {
   );
 }
 
+export async function OPTIONS(): Promise<Response> {
+  return new Response(null, { status: 204, headers: NO_STORE_HEADERS });
+}
+
 export async function POST(request: Request): Promise<Response> {
   const startedAt = performance.now();
   const rawBody: unknown = await request.json().catch(() => null);

@@ -10,9 +10,12 @@ import {
   toSarvamLanguageCode,
 } from "../../../../lib/sarvam";
 
-export const runtime = "nodejs";
-
-const NO_STORE = { "Cache-Control": "no-store" } as const;
+const NO_STORE = {
+  "Cache-Control": "no-store",
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+} as const;
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // 10MB guardrail
 
 const SttResponseSchema = z
@@ -25,6 +28,10 @@ const SttResponseSchema = z
 
 function errorJson(status: number, code: string, message: string) {
   return Response.json({ error: { code, message } }, { status, headers: NO_STORE });
+}
+
+export async function OPTIONS(): Promise<Response> {
+  return new Response(null, { status: 204, headers: NO_STORE });
 }
 
 export async function POST(request: Request): Promise<Response> {
