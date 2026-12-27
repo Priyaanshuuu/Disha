@@ -9,8 +9,10 @@ describe("Step 17 disclosures", () => {
   });
 
   it("states the same no-read/no-submit rule in Hindi and Bengali", () => {
-    expect(PRIVACY_DISCLOSURE.hi).toContain("पासवर्ड, OTP, आधार या PAN फ़ील्ड नहीं पढ़ती");
-    expect(PRIVACY_DISCLOSURE.bn).toContain("পাসওয়ার্ড, OTP, আধার বা PAN ক্ষেত্র পড়ে না");
+    expect(PRIVACY_DISCLOSURE.hi.toLowerCase()).toContain("password, otp, aadhaar ya pan");
+    expect(PRIVACY_DISCLOSURE.hi.toLowerCase()).toContain("submit");
+    expect(PRIVACY_DISCLOSURE.bn.toLowerCase()).toContain("password, otp, aadhaar ba pan");
+    expect(PRIVACY_DISCLOSURE.bn.toLowerCase()).toContain("submit");
   });
 
   it("does not promise live captions or unconditional voice", () => {

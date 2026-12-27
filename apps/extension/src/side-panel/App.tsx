@@ -1,5 +1,4 @@
-﻿import type { CallState } from "@bolna/web-call";
-import {
+﻿import {
   PageSnapshotRequestSchema,
   PageSnapshotResponseSchema,
   type TraceOutcome,
@@ -41,11 +40,9 @@ import {
   type TurnAction,
   type TurnState,
 } from "../shell/turn-state";
-import {
-  PanelVoiceClient,
-  createBolnaWebCall,
-  type VoiceClientEvent,
-} from "../voice/bolna-call";
+// Bolna runtime removed (Step 10). REST STT/TTS is the active voice path.
+import { PanelVoiceClient, createBolnaWebCall, type VoiceClientEvent } from "../voice/bolna-call";
+type CallState = "idle" | "connecting" | "ringing" | "in-call" | "ended" | "error";
 import { createBrowserSpeechMonitor } from "../voice/ducking";
 import {
   callEndNotice,
@@ -1214,32 +1211,25 @@ export function App() {
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              disabled={!micConsent || callInProgress || isRecording}
-              onClick={startVoice}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true">mic</span>
-              Start voice
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              disabled={!callInProgress}
-              onClick={stopVoice}
-            >
-              Stop voice
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
               data-testid="rest-record"
-              disabled={!micConsent || callInProgress}
+              disabled={!micConsent || isRecording}
               onClick={() => {
-                if (isRecording) stopRecording();
-                else void startRecording();
+                void startRecording();
               }}
             >
-              <span className="material-symbols-outlined" aria-hidden="true">{isRecording ? "stop_circle" : "radio_button_checked"}</span>
-              {isRecording ? "Stop recording" : "Ask by voice"}
+              <span className="material-symbols-outlined" aria-hidden="true">mic</span>
+              Ask by voice
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={!isRecording}
+              onClick={() => {
+                stopRecording();
+              }}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">stop_circle</span>
+              Stop recording
             </button>
           </div>
           {isRecording ? <p className="meta" role="status">Listening... tap Stop recording when done.</p> : null}

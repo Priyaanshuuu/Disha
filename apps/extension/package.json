@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "@disha/extension",
   "version": "0.1.0",
   "private": true,
@@ -10,7 +10,6 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@bolna/web-call": "^3.0.1",
     "@disha/shared": "*",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -22,3 +21,4 @@
     "esbuild": "^0.28.0"
   }
 }
+
