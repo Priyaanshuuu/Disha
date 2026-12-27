@@ -164,6 +164,13 @@ export function App() {
   const [isRecording, setIsRecording] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<BlobPart[]>([]);
+  const lastIntentRef = useRef<string>("");
+  const lastTargetIdRef = useRef<string | null>(null);
+  const lastAdvanceKeyRef = useRef<string>("");
+  const autoAdvanceTimerRef = useRef<number | null>(null);
+  const [autoAdvance, setAutoAdvance] = useState(true);
+  const autoAdvanceRef = useRef(true);
+  const requestGuidanceRef = useRef<(intent: string) => void>(() => {});
   const connectedRef = useRef(false);
   const reconnectAttemptsRef = useRef(0);
   const voiceRef = useRef<PanelVoiceClient | null>(null);
@@ -257,11 +264,24 @@ export function App() {
         return;
       }
       if (message.type === "panel:page-state") {
-        setContext((previous) => ({
-          ...previous,
-          signature: message.signature,
-          url: message.url,
-        }));
+        setContext((previous) => {
+          const changed = previous.signature && previous.signature !== message.signature;
+          if (changed && autoAdvanceRef.current && lastIntentRef.current) {
+            const key = `${message.signature}|signature`;
+            if (lastAdvanceKeyRef.current !== key) {
+              lastAdvanceKeyRef.current = key;
+              if (autoAdvanceTimerRef.current) window.clearTimeout(autoAdvanceTimerRef.current);
+              autoAdvanceTimerRef.current = window.setTimeout(() => {
+                requestGuidanceRef.current(lastIntentRef.current || "next step");
+              }, 900);
+            }
+          }
+          return {
+            ...previous,
+            signature: message.signature,
+            url: message.url,
+          };
+        });
         return;
       }
 
@@ -270,6 +290,29 @@ export function App() {
         inspectStartedAtRef.current === null
           ? undefined
           : performance.now() - inspectStartedAtRef.current;
+      if (response.method === "page_click") {
+        if (!response.ok) {
+          emitTrace("bridge", "failure", response.error.code, {
+            turnId: response.turnId,
+            method: response.method,
+            durationMs: bridgeDurationMs,
+            firstTry: false,
+          });
+          setNotice(response.error.message);
+          return;
+        }
+        if (autoAdvanceRef.current && lastIntentRef.current) {
+          const key = `${response.turnId}|click`;
+          if (lastAdvanceKeyRef.current !== key) {
+            lastAdvanceKeyRef.current = key;
+            if (autoAdvanceTimerRef.current) window.clearTimeout(autoAdvanceTimerRef.current);
+            autoAdvanceTimerRef.current = window.setTimeout(() => {
+              requestGuidanceRef.current(lastIntentRef.current || "next step");
+            }, 900);
+          }
+        }
+        return;
+      }
       if (!response.ok) {
         emitTrace("bridge", "failure", response.error.code, {
           turnId: response.turnId,
@@ -664,14 +707,15 @@ export function App() {
       const plan = await res.json() as any;
       const say = language === "hi" ? (plan.sayHi || plan.sayEn) : language === "bn" ? (plan.sayBn || plan.sayEn) : (plan.sayEn || plan.sayHi);
       if (plan?.targetId && plan?.notFound !== true) {
+        lastTargetIdRef.current = plan.targetId;
         highlightTarget(plan.targetId, say || plan.evidence || "Next step");
         setNotice(say || "");
         // Step 6: execute non-sensitive click actions only.
         const target = (snapshot as any)?.candidates?.find((c: any) => c?.id === plan.targetId);
         const sensitive = Boolean(target?.sensitive);
-        const role = String(target?.role ?? "").toLowerCase();
-        const clickable = ["button", "link", "tab", "menuitem", "checkbox", "radio", "switch"].includes(role);
-        if (!sensitive && clickable && plan?.action === "click") {
+        const action = String(plan?.action ?? "").toLowerCase();
+        const shouldClick = !sensitive && ["click", "navigate", "submit"].includes(action);
+        if (shouldClick) {
           const port = portRef.current;
           if (port && connectedRef.current) {
             postPanelMessage(port, {
@@ -707,9 +751,12 @@ export function App() {
   const requestGuidance = (intent: string): void => {
     const clean = intent.trim();
     if (!clean) return;
+    lastIntentRef.current = clean;
     pendingIntentRef.current = clean;
     inspectPage();
   };
+  requestGuidanceRef.current = requestGuidance;
+  autoAdvanceRef.current = autoAdvance;
 
   const startRecording = async (): Promise<void> => {
     if (isRecording) return;
@@ -780,6 +827,13 @@ export function App() {
     currentTurnRef.current = null;
     inspectStartedAtRef.current = null;
     lastAgentSpeechAtRef.current = null;
+    pendingIntentRef.current = null;
+    lastTargetIdRef.current = null;
+    lastAdvanceKeyRef.current = "";
+    if (autoAdvanceTimerRef.current) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
     setSentText("");
     setTyped("");
     setNotice("");
@@ -881,10 +935,81 @@ export function App() {
               <span className="material-symbols-outlined" aria-hidden="true">travel_explore</span>
               Inspect page
             </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                const intent = lastIntentRef.current || sentText || typed;
+                if (intent) requestGuidance(intent);
+              }}
+            >
+              Next
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                const intent = lastIntentRef.current || sentText;
+                if (intent) requestGuidance(intent);
+              }}
+            >
+              Replay
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                const targetId = lastTargetIdRef.current;
+                const port = portRef.current;
+                if (!targetId || !port || !connectedRef.current) {
+                  setNotice("No highlighted target to click.");
+                  return;
+                }
+                const turnId = currentTurnRef.current ?? createPrefixedId("turn");
+                postPanelMessage(port, {
+                  type: "panel:bridge",
+                  sessionId,
+                  requestId: createPrefixedId("req"),
+                  request: {
+                    method: "page_click",
+                    disha_session_id: sessionId,
+                    turnId,
+                    id: targetId,
+                  },
+                });
+              }}
+            >
+              Click target
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                if (autoAdvanceTimerRef.current) {
+                  window.clearTimeout(autoAdvanceTimerRef.current);
+                  autoAdvanceTimerRef.current = null;
+                }
+                cancelPageWork(currentTurnRef.current ?? undefined);
+                setNotice("Stopped.");
+              }}
+            >
+              Stop
+            </button>
             <button type="button" className="btn btn-secondary" onClick={reset}>
               Reset
             </button>
           </div>
+          <label className="consent" style={{ marginTop: 8 }}>
+            <input
+              type="checkbox"
+              checked={autoAdvance}
+              onChange={(e) => {
+                setAutoAdvance(e.target.checked);
+                autoAdvanceRef.current = e.target.checked;
+              }}
+            />
+            <span>Auto-advance after actions/page changes</span>
+          </label>
           <p className="meta" data-testid="page-context" style={{ marginTop: 0 }}>
             {context.title || "No page detected"}
           </p>
