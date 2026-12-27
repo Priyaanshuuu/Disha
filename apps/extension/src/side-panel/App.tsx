@@ -8,6 +8,7 @@ import {
 } from "@disha/shared";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { RealtimeSttClient } from "../voice/stt-realtime";
+import { RealtimeTtsClient } from "../voice/tts-realtime";
 import { CAPTIONS_NOTICE } from "../shell/captions";
 import { getChrome, type ChromePort } from "../shell/chrome-api";
 import {
@@ -234,6 +235,7 @@ export function App() {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<BlobPart[]>([]);
   const realtimeSttRef = useRef<RealtimeSttClient | null>(null);
+  const realtimeTtsRef = useRef<RealtimeTtsClient | null>(null);
   const lastIntentRef = useRef<string>("");
   const lastTargetIdRef = useRef<string | null>(null);
   const lastAdvanceKeyRef = useRef<string>("");
@@ -420,11 +422,23 @@ export function App() {
       });
       inspectStartedAtRef.current = null;
       const snapshot = parsedSnapshot.data.snapshot;
+      const snapshotBytes = new TextEncoder().encode(JSON.stringify(snapshot)).length;
       setSnapshotInfo({
         signature: snapshot.signature,
         candidates: snapshot.candidates.length,
-        bytes: new TextEncoder().encode(JSON.stringify(snapshot)).length,
+        bytes: snapshotBytes,
         truncated: snapshot.truncated,
+      });
+      console.info("[disha-debug] snapshot", {
+        url: snapshot.url,
+        title: snapshot.title,
+        signature: snapshot.signature,
+        candidates: snapshot.candidates.length,
+        bytes: snapshotBytes,
+        truncated: snapshot.truncated,
+        textLength: snapshot.text?.length ?? 0,
+        textPreview: (snapshot.text ?? "").slice(0, 400),
+        candidateSummary: snapshot.candidates.map((c) => ({ id: c.id, role: c.role, name: c.name, sensitive: c.sensitive, visible: c.visible })),
       });
       setNotice("");
       const pendingIntent = pendingIntentRef.current;
@@ -703,11 +717,22 @@ export function App() {
     });
   };
 
+  const stopSpeaking = (): void => {
+    try { realtimeTtsRef.current?.stop(); } catch {}
+    realtimeTtsRef.current = null;
+    const audio = ttsAudioRef.current;
+    if (audio) {
+      try { audio.pause(); audio.src = ""; } catch {}
+    }
+  };
+
   const speakText = async (text: string): Promise<void> => {
     const clean = text.trim();
     if (!clean) return;
+    const origin = normalizeBackendOrigin(backendOriginInput);
+    stopSpeaking();
+    // Reliable REST TTS (Step 5) with barge-in support; realtime TTS WS is available behind the WS endpoint.
     try {
-      const origin = normalizeBackendOrigin(backendOriginInput);
       const res = await fetch(`${origin}/api/voice/tts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -725,8 +750,8 @@ export function App() {
       audio.onended = () => {
         URL.revokeObjectURL(url);
       };
-    } catch {
-      // best-effort
+    } catch (err) {
+      console.warn("[disha-voice] TTS failed", err);
     }
   };
 
@@ -771,7 +796,8 @@ export function App() {
       const plan = await res.json() as any;
       console.info("[disha-voice] plan response", { status: res.status, plan });
       const say = language === "hi" ? (plan.sayHi || plan.sayEn) : language === "bn" ? (plan.sayBn || plan.sayEn) : (plan.sayEn || plan.sayHi);
-      const explicitClickIntent = /\b(click|press|tap|open|go back|back|submit|next|continue|select|choose)\b/i.test(intent);
+      const explicitClickIntent = /\b(click|press|tap|open|go back|back|submit|next|continue|select|choose)\b|क्लिक|दबाओ|दबाइए|दबाएं|खोलो|खोलिए|चुनो|चुनिए|चुनें|वापस|आगे|भेजो|जमा|चेक|स्टेटस|দেখুন|ক্লিক|চাপুন|টিপুন|খুলুন|ফিরে|পরের|জমা|চেক|স্ট্যাটাস/i.test(intent);
+      let didAutoClick = false;
       if (plan?.targetId && plan?.notFound !== true) {
         lastTargetIdRef.current = plan.targetId;
         highlightTarget(plan.targetId, say || plan.evidence || "Next step");
@@ -787,6 +813,7 @@ export function App() {
           const port = portRef.current;
           if (port && connectedRef.current) {
             console.info("[disha-voice] sending page_click", { targetId: plan.targetId, turnId });
+            didAutoClick = true;
             postPanelMessage(port, {
               type: "panel:bridge",
               sessionId,
@@ -813,11 +840,11 @@ export function App() {
         detail: plan?.evidence,
         confidence: typeof plan?.confidence === "number" ? plan.confidence : undefined,
       });
-      const shouldSpeak = !(explicitClickIntent && (plan?.targetId && plan?.notFound !== true));
-      if (shouldSpeak) {
+      // Speak guidance for questions / normal guidance. Skip speech only when we actually auto-clicked a command.
+      if (!didAutoClick) {
         await speakText(say || "");
       } else {
-        console.info("[disha-voice] command detected; skipping spoken guidance", { intent });
+        console.info("[disha-voice] command auto-clicked; skipping spoken guidance", { intent });
       }
     } catch (err) {
       console.warn("[disha-voice] planning failed", err);
@@ -852,34 +879,12 @@ export function App() {
 
   const startRecording = async (): Promise<void> => {
     if (isRecording) return;
+    // Barge-in: stop TTS immediately and cancel stale turn.
+    stopSpeaking();
+    cancelPageWork(currentTurnRef.current ?? undefined);
     const origin = normalizeBackendOrigin(backendOriginInput);
-    // Step 8: try realtime WS STT first; fallback to REST recording.
-    try {
-      const client = new RealtimeSttClient({
-        onEvent: (event) => {
-          if (event.type === "partial") {
-            setNotice(`Listening: ${event.transcript}`);
-          } else if (event.type === "final") {
-            console.info("[disha-voice] realtime final", event.transcript);
-          } else if (event.type === "error") {
-            console.warn("[disha-voice] realtime stt error", event.message);
-          }
-        },
-      });
-      await client.start(origin, language);
-      realtimeSttRef.current = client;
-      setIsRecording(true);
-      dispatch({ type: "voice:start" });
-      setNotice("Listening (realtime)...");
-      console.info("[disha-voice] realtime STT started");
-      return;
-    } catch (err) {
-      console.warn("[disha-voice] realtime STT unavailable, falling back to REST", err);
-      try { realtimeSttRef.current?.cleanup(); } catch {}
-      realtimeSttRef.current = null;
-    }
 
-    // REST fallback (record webm, convert to wav, POST /api/voice/stt)
+    // Reliable REST STT path (Step 6/5). Realtime WS STT exists but is best-effort.
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
@@ -928,7 +933,7 @@ export function App() {
       recorder.start();
       setIsRecording(true);
       dispatch({ type: "voice:start" });
-      setNotice("Listening (REST fallback)...");
+      setNotice("Listening...");
     } catch {
       setNotice("Microphone permission was blocked.");
       dispatch({ type: "error" });
@@ -936,31 +941,6 @@ export function App() {
   };
 
   const stopRecording = (): void => {
-    const realtime = realtimeSttRef.current;
-    if (realtime) {
-      realtimeSttRef.current = null;
-      setIsRecording(false);
-      dispatch({ type: "think" });
-      void realtime.stop().then((transcript) => {
-        const clean = transcript.trim();
-        if (!clean) {
-          // fallback to no-op; user can try again or use REST by retry
-          setNotice("I couldn't hear that clearly. Please try again.");
-          dispatch({ type: "error" });
-          return;
-        }
-        setSentText(clean);
-        setNotice(`Heard: ${clean}`);
-        console.info("[disha-voice] realtime transcript -> guidance", { transcript: clean });
-        requestGuidance(clean);
-      }).catch((err) => {
-        console.warn("[disha-voice] realtime stop failed", err);
-        setNotice("Voice input failed. Please try again.");
-        dispatch({ type: "error" });
-      });
-      return;
-    }
-
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== "inactive") {
       recorder.stop();
@@ -978,6 +958,9 @@ export function App() {
       window.clearTimeout(autoAdvanceTimerRef.current);
       autoAdvanceTimerRef.current = null;
     }
+    stopSpeaking();
+    try { realtimeSttRef.current?.cleanup(); } catch {}
+    realtimeSttRef.current = null;
     setSentText("");
     setTyped("");
     setNotice("");
@@ -1133,6 +1116,9 @@ export function App() {
                   window.clearTimeout(autoAdvanceTimerRef.current);
                   autoAdvanceTimerRef.current = null;
                 }
+                stopSpeaking();
+                try { realtimeSttRef.current?.cleanup(); } catch {}
+                realtimeSttRef.current = null;
                 cancelPageWork(currentTurnRef.current ?? undefined);
                 setNotice("Stopped.");
               }}

@@ -1,4 +1,4 @@
-# Disha Plan B — step-by-step execution (Sarvam realtime)
+﻿# Disha Plan B â€” step-by-step execution (Sarvam realtime)
 
 > Purpose: execute **Plan B** from `Docs/plan.md` in small, approved increments.
 > Rule: **one step at a time**. Do not start the next step until the current step is implemented, tested, reported with evidence, and explicitly approved by the user.
@@ -57,7 +57,7 @@ npm run scan:demo --workspace @disha/web
 
 ---
 
-## Step 0 — Baseline audit + branch/setup
+## Step 0 â€” Baseline audit + branch/setup
 
 **Goal:** confirm current baseline before migration.
 
@@ -86,7 +86,7 @@ npm run build
 
 ---
 
-## Step 1 — Fix redaction (labels visible, secrets redacted)
+## Step 1 â€” Fix redaction (labels visible, secrets redacted)
 
 **Goal:** normal page labels like "Download Aadhaar"/"Check Aadhaar Status" remain usable; secret values are redacted.
 
@@ -120,7 +120,7 @@ npm run typecheck
 
 ---
 
-## Step 2 — Fix safety over-refusal + action policy
+## Step 2 â€” Fix safety over-refusal + action policy
 
 **Goal:** allow normal guidance and non-sensitive actions; block sensitive data entry/reading only.
 
@@ -157,7 +157,7 @@ npm run typecheck
 
 ---
 
-## Step 3 — Add Sarvam server config + client wrapper
+## Step 3 â€” Add Sarvam server config + client wrapper
 
 **Goal:** one server-side Sarvam integration layer for STT/LLM/TTS.
 
@@ -191,7 +191,7 @@ npm run scan:client-bundle --workspace @disha/web
 
 ---
 
-## Step 4 — Migrate planner to Sarvam 105B-conversations
+## Step 4 â€” Migrate planner to Sarvam 105B-conversations
 
 **Goal:** page planning uses Sarvam, not OpenAI endpoint.
 
@@ -231,7 +231,7 @@ npm run dev --workspace @disha/web
 
 ---
 
-## Step 5 — Add Sarvam STT/TTS REST fallback routes
+## Step 5 â€” Add Sarvam STT/TTS REST fallback routes
 
 **Goal:** reliable non-realtime voice endpoints before WS complexity.
 
@@ -268,7 +268,7 @@ npm run typecheck
 
 ---
 
-## Step 6 — Panel voice session (REST path, end-to-end)
+## Step 6 â€” Panel voice session (REST path, end-to-end)
 
 **Goal:** user can speak/type -> Disha plans -> Disha speaks/highlights/acts using Sarvam REST path.
 
@@ -302,7 +302,7 @@ npm run typecheck
 
 ---
 
-## Step 7 — Auto-advance + action loop
+## Step 7 â€” Auto-advance + action loop
 
 **Goal:** after Disha executes a non-sensitive action (or user completes a required sensitive step), Disha moves to next step automatically.
 
@@ -333,7 +333,7 @@ npm run typecheck
 
 ---
 
-## Step 8 — Realtime STT WS (Plan B core)
+## Step 8 â€” Realtime STT WS (Plan B core)
 
 **Goal:** live partial/final transcripts from Sarvam realtime STT.
 
@@ -362,7 +362,7 @@ npm run typecheck
 
 ---
 
-## Step 9 — Realtime TTS WS + barge-in
+## Step 9 â€” Realtime TTS WS + barge-in
 
 **Goal:** streamed speech output with real interruption.
 
@@ -396,7 +396,7 @@ npm run typecheck
 
 ---
 
-## Step 10 — Remove Bolna path / clean runtime
+## Step 10 â€” Remove Bolna path / clean runtime
 
 **Goal:** Sarvam is the real runtime path; Bolna code is removed or fully gated.
 
@@ -430,7 +430,45 @@ npm run scan:client-bundle --workspace @disha/web
 
 ---
 
-## Step 11 — Reliability hardening
+## Step 11 â€” Knowledge layer & flow grounding
+
+**Goal:** Dishaâ€™s next-step guidance comes from trusted task knowledge, then maps to the live page.
+
+**Work:**
+- Add curated **flow cards** for 2-3 approved flows (domain/URL patterns, task, ordered steps, target hints, sensitive checkpoints).
+- Add a small **knowledge service**: `intent + page URL/title (+ language) -> relevant flow steps/snippets`.
+- Retrieval priority: flow cards / trusted official docs first; optional YouTube transcript only for explanation (never for execution).
+- Pass retrieved step context into `/api/page-plan`; planner still selects the real DOM target from the live snapshot.
+- Keep panel flow: inspect -> "What do you want?" -> voice/text -> knowledge + plan -> highlight/action/speak.
+- Add source/confidence trace logs (what knowledge was used, why).
+
+**Files (likely):**
+- `packages/agent-config/flows/*` (new/updated flow cards)
+- `apps/web/lib/knowledge/*` (new)
+- `apps/web/app/api/page-plan/*`
+- `apps/web/lib/session-grounding.ts` (or replacement)
+- `apps/extension/src/side-panel/App.tsx` (only if UI/copy needed)
+- tests in web/extension.
+
+**Run:**
+```powershell
+npm run test --workspace @disha/web
+npm run test --workspace @disha/extension
+npm run typecheck
+```
+
+**Pass criteria:**
+- For supported flows, Disha returns grounded next-step guidance (not guess-only).
+- Planner still validates against live snapshot before highlight/click.
+- On unknown pages, system falls back safely to snapshot-only guidance.
+
+**Manual check:** ask for a supported flow and confirm the suggested step matches the flow card + visible page target.
+
+**Approval gate:** "Step 11 approved".
+
+---
+
+## Step 12 â€” Reliability hardening
 
 **Goal:** demo survives common failures.
 
@@ -458,11 +496,10 @@ npm run scan:safety --workspace @disha/web
 
 **Manual check:** force network interruption and confirm recovery/fallback.
 
-**Approval gate:** "Step 11 approved".
-
+**Approval gate:** "Step 12 approved".
 ---
 
-## Step 12 — Final demo, docs, and evidence
+## Step 13 â€” Final demo, docs, and evidence
 
 **Goal:** submission-ready package.
 
@@ -491,7 +528,7 @@ npm run scan:demo --workspace @disha/web
 
 **Manual check:** full cold-start demo twice.
 
-**Approval gate:** "Step 12 approved — ready to submit".
+**Approval gate:** "Step 13 approved - ready to submit".
 
 ---
 
@@ -511,3 +548,4 @@ npm run scan:demo --workspace @disha/web
 - Manual check for approval:
   - <what user should do>
 ```
+

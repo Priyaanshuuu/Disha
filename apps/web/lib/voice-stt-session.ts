@@ -60,8 +60,8 @@ export class VoiceSttSession {
     const wsBase = this.config.baseUrl.replace(/^http/i, "ws");
     const url = new URL(`${wsBase}${SARVAM_STT_WS_PATH}`);
     url.searchParams.set("model", this.model);
-    // Sarvam realtime expects language_code; auto/unknown is handled by caller.
-    url.searchParams.set("language-code", this.languageCode);
+    // Sarvam realtime expects language_code.
+    url.searchParams.set("language_code", this.languageCode);
     url.searchParams.set("sample_rate", String(DEFAULT_SAMPLE_RATE));
     url.searchParams.set("input_audio_codec", "pcm_s16le");
 

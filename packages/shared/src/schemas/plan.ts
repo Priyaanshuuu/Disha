@@ -4,6 +4,7 @@ export const PlanResultSchema = z
   .object({
     turnId: z.string().min(1),
     targetId: z.string().min(1).optional(),
+    action: z.enum(["click", "fill", "select", "navigate", "submit", "none"]).optional(),
     confidence: z.number().min(0).max(1),
     evidence: z.string().min(1),
     sayHi: z.string().min(1),
