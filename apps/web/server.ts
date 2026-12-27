@@ -7,6 +7,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { type HubSocket } from "./lib/bridge-hub";
 import { BRIDGE_WS_PATH } from "./lib/bridge-protocol";
 import { getBridgeHub } from "./lib/bridge-runtime";
+import { VoiceSttSession, parseBrowserVoiceMessage } from "./lib/voice-stt-session";
 
 const projectDir = dirname(fileURLToPath(import.meta.url));
 const repoEnvFile = resolve(projectDir, "..", "..", ".env.local");
@@ -24,6 +25,8 @@ const port = Number.parseInt(process.env.PORT ?? "3000", 10);
 
 const hub = getBridgeHub();
 const wss = new WebSocketServer({ noServer: true });
+const voiceWss = new WebSocketServer({ noServer: true });
+const VOICE_STT_WS_PATH = "/ws/voice-stt";
 
 function toHubSocket(ws: WebSocket): HubSocket {
   return {
@@ -48,6 +51,56 @@ wss.on("connection", (ws) => {
   hub.connect(toHubSocket(ws));
 });
 
+voiceWss.on("connection", (ws, request) => {
+  const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
+  const language = url.searchParams.get("language") ?? "en";
+  let session: VoiceSttSession | null = null;
+
+  const send = (payload: unknown) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
+  };
+
+  try {
+    session = new VoiceSttSession((event) => send(event));
+  } catch (err) {
+    console.warn("[disha-voice-stt] session init failed", err);
+    send({ type: "error", code: "missing_config", message: "Sarvam STT is not configured on the server." });
+    ws.close();
+    return;
+  }
+
+  void session.start(language).catch((err) => {
+    console.warn("[disha-voice-stt] start failed", err);
+    send({ type: "error", code: "upstream", message: "Could not start realtime STT session." });
+  });
+
+  ws.on("message", (raw) => {
+    const msg = parseBrowserVoiceMessage(raw.toString());
+    if (!msg || !session) return;
+    if (msg.type === "start") {
+      // already started; ignore for now
+      return;
+    }
+    if (msg.type === "audio") {
+      if (msg.data) session.sendAudio(msg.data, msg.sampleRate ?? 16000);
+      return;
+    }
+    if (msg.type === "stop") {
+      session.stop();
+    }
+  });
+
+  ws.on("close", () => {
+    session?.close();
+    session = null;
+  });
+
+  ws.on("error", () => {
+    session?.close();
+    session = null;
+  });
+});
+
 const server = createServer((request, response) => {
   void handleNextRequest(request, response).catch((error: unknown) => {
     console.error("Next.js request failed", error);
@@ -68,12 +121,18 @@ server.on("upgrade", (request, socket, head) => {
   } catch {
     return;
   }
-  if (pathname !== BRIDGE_WS_PATH) {
+  if (pathname === BRIDGE_WS_PATH) {
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      wss.emit("connection", ws, request);
+    });
     return;
   }
-  wss.handleUpgrade(request, socket, head, (ws) => {
-    wss.emit("connection", ws, request);
-  });
+  if (pathname === VOICE_STT_WS_PATH) {
+    voiceWss.handleUpgrade(request, socket, head, (ws) => {
+      voiceWss.emit("connection", ws, request);
+    });
+    return;
+  }
 });
 
 const app = next({
@@ -96,6 +155,7 @@ function handleNextRequest(
 const shutdown = (): void => {
   hub.close();
   wss.close();
+  voiceWss.close();
   server.close(() => process.exit(0));
 };
 

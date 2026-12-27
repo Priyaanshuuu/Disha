@@ -7,6 +7,7 @@ import {
   type TurnTraceEvent,
 } from "@disha/shared";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { RealtimeSttClient } from "../voice/stt-realtime";
 import { CAPTIONS_NOTICE } from "../shell/captions";
 import { getChrome, type ChromePort } from "../shell/chrome-api";
 import {
@@ -232,6 +233,7 @@ export function App() {
   const [isRecording, setIsRecording] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<BlobPart[]>([]);
+  const realtimeSttRef = useRef<RealtimeSttClient | null>(null);
   const lastIntentRef = useRef<string>("");
   const lastTargetIdRef = useRef<string | null>(null);
   const lastAdvanceKeyRef = useRef<string>("");
@@ -826,6 +828,17 @@ export function App() {
   };
   runPlanRef.current = runPlanForIntent;
 
+  const sendText = (): void => {
+    const value = typed.trim();
+    if (!value) {
+      return;
+    }
+    setSentText(value);
+    setTyped("");
+    dispatch({ type: "text" });
+    requestGuidanceRef.current(value);
+  };
+
   const requestGuidance = (intent: string): void => {
     const clean = intent.trim();
     if (!clean) return;
@@ -839,6 +852,34 @@ export function App() {
 
   const startRecording = async (): Promise<void> => {
     if (isRecording) return;
+    const origin = normalizeBackendOrigin(backendOriginInput);
+    // Step 8: try realtime WS STT first; fallback to REST recording.
+    try {
+      const client = new RealtimeSttClient({
+        onEvent: (event) => {
+          if (event.type === "partial") {
+            setNotice(`Listening: ${event.transcript}`);
+          } else if (event.type === "final") {
+            console.info("[disha-voice] realtime final", event.transcript);
+          } else if (event.type === "error") {
+            console.warn("[disha-voice] realtime stt error", event.message);
+          }
+        },
+      });
+      await client.start(origin, language);
+      realtimeSttRef.current = client;
+      setIsRecording(true);
+      dispatch({ type: "voice:start" });
+      setNotice("Listening (realtime)...");
+      console.info("[disha-voice] realtime STT started");
+      return;
+    } catch (err) {
+      console.warn("[disha-voice] realtime STT unavailable, falling back to REST", err);
+      try { realtimeSttRef.current?.cleanup(); } catch {}
+      realtimeSttRef.current = null;
+    }
+
+    // REST fallback (record webm, convert to wav, POST /api/voice/stt)
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
@@ -854,7 +895,6 @@ export function App() {
         if (rawBlob.size < 1000) return;
         dispatch({ type: "think" });
         try {
-          const origin = normalizeBackendOrigin(backendOriginInput);
           const wavBlob = await blobToWav16k(rawBlob);
           console.info("[disha-voice] converted audio", { rawBytes: rawBlob.size, rawType: rawBlob.type, wavBytes: wavBlob.size });
           const fd = new FormData();
@@ -865,10 +905,10 @@ export function App() {
           const data = await res.json().catch(() => ({})) as any;
           console.info("[disha-voice] STT response", { status: res.status, data });
           if (!res.ok) {
-            const msg = typeof data?.error?.message === "string" ? data.error.message : `STT failed (${res.status})`;
+            const msg = typeof (data as any)?.error?.message === "string" ? (data as any).error.message : `STT failed (${res.status})`;
             throw new Error(msg);
           }
-          const transcript = String(data?.transcript ?? "").trim();
+          const transcript = String((data as any)?.transcript ?? "").trim();
           if (!transcript) {
             setNotice("I couldn't hear that clearly. Please try again.");
             dispatch({ type: "error" });
@@ -888,6 +928,7 @@ export function App() {
       recorder.start();
       setIsRecording(true);
       dispatch({ type: "voice:start" });
+      setNotice("Listening (REST fallback)...");
     } catch {
       setNotice("Microphone permission was blocked.");
       dispatch({ type: "error" });
@@ -895,21 +936,35 @@ export function App() {
   };
 
   const stopRecording = (): void => {
+    const realtime = realtimeSttRef.current;
+    if (realtime) {
+      realtimeSttRef.current = null;
+      setIsRecording(false);
+      dispatch({ type: "think" });
+      void realtime.stop().then((transcript) => {
+        const clean = transcript.trim();
+        if (!clean) {
+          // fallback to no-op; user can try again or use REST by retry
+          setNotice("I couldn't hear that clearly. Please try again.");
+          dispatch({ type: "error" });
+          return;
+        }
+        setSentText(clean);
+        setNotice(`Heard: ${clean}`);
+        console.info("[disha-voice] realtime transcript -> guidance", { transcript: clean });
+        requestGuidance(clean);
+      }).catch((err) => {
+        console.warn("[disha-voice] realtime stop failed", err);
+        setNotice("Voice input failed. Please try again.");
+        dispatch({ type: "error" });
+      });
+      return;
+    }
+
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== "inactive") {
       recorder.stop();
     }
-  };
-
-  const sendText = (): void => {
-    const value = typed.trim();
-    if (!value) {
-      return;
-    }
-    setSentText(value);
-    setTyped("");
-    dispatch({ type: "text" });
-    requestGuidance(value);
   };
 
   const reset = (): void => {

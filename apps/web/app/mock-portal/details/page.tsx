@@ -39,7 +39,7 @@ export default function MockPortalDetailsPage() {
           <p style={{ margin: 0, color: "#0f766e", fontWeight: 700, fontSize: 13 }}>DISHA LOCAL MOCK PORTAL</p>
           <h1 style={{ margin: "8px 0 8px", fontSize: 36, lineHeight: 1.1 }}>Application details</h1>
           <p style={{ margin: 0, color: "#475569", maxWidth: 700 }}>
-            Static follow-on page for testing page changes and next-step guidance. No real data, no forms.
+            Static follow-on page for testing page changes and next-step guidance. This local page is not an approved third flow and contains no form or personal data.
           </p>
         </div>
 
