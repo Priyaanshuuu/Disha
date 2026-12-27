@@ -11,7 +11,8 @@ export const DEFAULT_SARVAM_BASE_URL = "https://api.sarvam.ai";
 export const DEFAULT_SARVAM_CHAT_MODEL = "sarvam-105b-conversations";
 export const DEFAULT_SARVAM_STT_MODEL = "saaras:v4";
 export const DEFAULT_SARVAM_TTS_MODEL = "bulbul:v4-flash";
-export const DEFAULT_SARVAM_TTS_VOICE = "shubh";
+// Verified working with bulbul:v4-flash (Step 5 smoke). Override via SARVAM_TTS_VOICE.
+export const DEFAULT_SARVAM_TTS_VOICE = "kavya_hi_conversational";
 
 export const SARVAM_CHAT_COMPLETIONS_PATH = "/v1/chat/completions";
 export const SARVAM_STT_REST_PATH = "/speech-to-text";
@@ -20,6 +21,52 @@ export const SARVAM_TTS_REST_PATH = "/text-to-speech";
 export const SARVAM_TTS_WS_PATH = "/text-to-speech/ws";
 
 export const SARVAM_TIMEOUT_MS = 8_000;
+
+export const DEFAULT_SARVAM_STT_KEYTERMS = [
+  "Aadhaar",
+  "UIDAI",
+  "PAN",
+  "OTP",
+  "eKYC",
+  "DigiLocker",
+  "passport",
+  "IRCTC",
+  "EPFO",
+  "UAN",
+  "status",
+  "download",
+  "login",
+  "certificate",
+  "update",
+  "mobile",
+  "address",
+] as const;
+
+export type DishaLanguage = "hi" | "en" | "bn";
+
+/** App language -> Sarvam BCP-47 code. Odia REST/TTS uses od-IN; realtime WS uses or-IN (handled at WS layer). */
+export function toSarvamLanguageCode(language: string | undefined): string {
+  const value = (language ?? "").trim().toLowerCase();
+  if (value === "hi" || value === "hi-in" || value === "hindi") return "hi-IN";
+  if (value === "bn" || value === "bn-in" || value === "bengali" || value === "bangla") return "bn-IN";
+  if (value === "en" || value === "en-in" || value === "english") return "en-IN";
+  if (value === "od" || value === "od-in" || value === "or" || value === "or-in" || value === "odia") return "od-IN";
+  if (value === "ta" || value === "ta-in") return "ta-IN";
+  if (value === "te" || value === "te-in") return "te-IN";
+  if (value === "mr" || value === "mr-in") return "mr-IN";
+  if (value === "gu" || value === "gu-in") return "gu-IN";
+  if (value === "kn" || value === "kn-in") return "kn-IN";
+  if (value === "ml" || value === "ml-in") return "ml-IN";
+  if (value === "pa" || value === "pa-in") return "pa-IN";
+  return "en-IN";
+}
+
+export function fromSarvamLanguageCode(code: string | undefined): DishaLanguage {
+  const value = (code ?? "").trim().toLowerCase();
+  if (value.startsWith("hi")) return "hi";
+  if (value.startsWith("bn")) return "bn";
+  return "en";
+}
 
 export type SarvamErrorCode =
   | "missing-key"
@@ -173,6 +220,72 @@ export interface SarvamJsonRequest {
   requestId?: string;
   signal?: AbortSignal;
   headers?: Record<string, string>;
+}
+
+export interface SarvamMultipartRequest {
+  path: string;
+  form: FormData;
+  timeoutMs?: number;
+  requestId?: string;
+  signal?: AbortSignal;
+}
+
+export async function sarvamMultipart<T>(
+  config: SarvamConfig,
+  input: SarvamMultipartRequest,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<{ data: T; requestId: string; status: number }> {
+  const requestId = sarvamRequestId(input.requestId);
+  const url = `${config.baseUrl}${input.path.startsWith("/") ? input.path : `/${input.path}`}`;
+  const controller = new AbortController();
+  const timeoutMs = input.timeoutMs ?? config.timeoutMs;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  input.signal?.addEventListener("abort", onAbort, { once: true });
+  const startedAt = Date.now();
+  try {
+    let response: Response;
+    try {
+      response = await fetchImpl(url, {
+        method: "POST",
+        headers: {
+          "api-subscription-key": config.apiKey,
+          "X-Request-Id": requestId,
+        },
+        body: input.form,
+        cache: "no-store",
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw new SarvamError("timeout", undefined, requestId, `Sarvam request timed out after ${timeoutMs}ms`);
+      }
+      throw new SarvamError("upstream", undefined, requestId, "Sarvam request failed");
+    }
+
+    if (!response.ok) {
+      const detail = await readErrorBody(response);
+      const code = errorCodeForStatus(response.status);
+      const safeDetail = detail ? `: ${redactSarvamForLog(detail) as string}` : "";
+      throw new SarvamError(code, response.status, requestId, `Sarvam ${code} (${response.status})${safeDetail}`);
+    }
+
+    let data: T;
+    try {
+      data = (await response.json()) as T;
+    } catch {
+      throw new SarvamError("invalid-response", response.status, requestId, "Sarvam returned invalid JSON");
+    }
+
+    console.info(
+      "[disha-sarvam]",
+      JSON.stringify({ event: "sarvam.request.ok", requestId, path: input.path, status: response.status, durationMs: Date.now() - startedAt }),
+    );
+    return { data, requestId, status: response.status };
+  } finally {
+    clearTimeout(timer);
+    input.signal?.removeEventListener("abort", onAbort);
+  }
 }
 
 export async function sarvamJson<T>(
