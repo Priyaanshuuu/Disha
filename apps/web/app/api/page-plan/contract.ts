@@ -6,20 +6,22 @@ import {
   type PlanResult,
   type SafetyDecision,
 } from "@disha/shared";
+import {
+  DEFAULT_SARVAM_CHAT_MODEL,
+  SARVAM_CHAT_MODEL_ENV,
+  resolveSarvamConfig,
+  type SarvamConfig,
+} from "../../../lib/sarvam";
 
-export const PAGE_PLAN_ENDPOINT_ENV = "PAGE_PLAN_ENDPOINT";
-export const PAGE_PLAN_API_KEY_ENV = "PAGE_PLAN_API_KEY";
-export const PAGE_PLAN_MODEL_ENV = "PAGE_PLAN_MODEL";
+export { SARVAM_API_KEY_ENV, SARVAM_CHAT_MODEL_ENV } from "../../../lib/sarvam";
 
-export const DEFAULT_PAGE_PLAN_ENDPOINT =
-  "https://api.openai.com/v1/chat/completions";
 export const REASONER_TIMEOUT_MS = 8_000;
 export const MIN_PLAN_CONFIDENCE = 0.7;
 export const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const;
 
 /**
- * Bolna passes a short restatement of the caller's request. It is part of the
- * cache intent but never part of the public bridge contract in @disha/shared.
+ * The client may pass a short restatement of the caller's request. It is part
+ * of the cache intent but never part of the public bridge contract in @disha/shared.
  */
 export const PagePlanApiRequestSchema = PagePlanRequestSchema.extend({
   hint: z.string().min(1).max(500).optional(),
@@ -27,37 +29,19 @@ export const PagePlanApiRequestSchema = PagePlanRequestSchema.extend({
 
 export type PagePlanApiRequest = z.infer<typeof PagePlanApiRequestSchema>;
 
-const ReasonerEndpointSchema = z.string().url().refine((value) => {
-  const url = new URL(value);
-  return (
-    url.protocol === "https:" ||
-    (url.protocol === "http:" &&
-      ["localhost", "127.0.0.1", "::1"].includes(url.hostname))
-  );
-}, "Reasoner endpoint must be HTTPS or a local development URL");
-
-export interface ReasonerConfig {
-  endpoint: string;
-  apiKey: string;
-  model: string;
-}
+export type ReasonerConfig = SarvamConfig & { model: string };
 
 export function readReasonerConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): ReasonerConfig | null {
-  const apiKey = env[PAGE_PLAN_API_KEY_ENV];
-  const model = env[PAGE_PLAN_MODEL_ENV];
-  const endpoint = env[PAGE_PLAN_ENDPOINT_ENV] ?? DEFAULT_PAGE_PLAN_ENDPOINT;
-  if (!apiKey || !model) {
+  const config = resolveSarvamConfig(env);
+  if (!config) {
     return null;
   }
-
-  const parsedEndpoint = ReasonerEndpointSchema.safeParse(endpoint);
-  if (!parsedEndpoint.success) {
-    return null;
-  }
-
-  return { endpoint: parsedEndpoint.data, apiKey, model };
+  return {
+    ...config,
+    model: config.chatModel || DEFAULT_SARVAM_CHAT_MODEL,
+  };
 }
 
 export type PlanReason =

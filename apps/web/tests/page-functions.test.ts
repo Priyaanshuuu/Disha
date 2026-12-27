@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BridgeResponseSchema, redactedSnapshotFixture } from "@disha/shared";
 import {
-  PAGE_PLAN_API_KEY_ENV,
-  PAGE_PLAN_ENDPOINT_ENV,
-  PAGE_PLAN_MODEL_ENV,
+  SARVAM_API_KEY_ENV,
+  SARVAM_CHAT_MODEL_ENV,
 } from "../app/api/page-plan/contract";
 import { clearPagePlanCache } from "../app/api/page-plan/cache";
 import { POST as postDescribe } from "../app/api/page/describe/route";
@@ -19,9 +18,9 @@ const TEST_API_KEY = "pp-step-10-key";
 
 const original = {
   fetch: globalThis.fetch,
-  apiKey: process.env[PAGE_PLAN_API_KEY_ENV],
-  model: process.env[PAGE_PLAN_MODEL_ENV],
-  endpoint: process.env[PAGE_PLAN_ENDPOINT_ENV],
+  apiKey: process.env[SARVAM_API_KEY_ENV],
+  model: process.env[SARVAM_CHAT_MODEL_ENV],
+  baseUrl: process.env.SARVAM_BASE_URL,
 };
 
 interface PanelMessage {
@@ -125,9 +124,9 @@ describe("Bolna page function routes", () => {
     hub.connect(panel);
     panel.receive({ type: "panel_register", disha_session_id: SESSION });
     clearPagePlanCache();
-    process.env[PAGE_PLAN_API_KEY_ENV] = TEST_API_KEY;
-    process.env[PAGE_PLAN_MODEL_ENV] = "test-strong-model";
-    delete process.env[PAGE_PLAN_ENDPOINT_ENV];
+    process.env[SARVAM_API_KEY_ENV] = TEST_API_KEY;
+    process.env[SARVAM_CHAT_MODEL_ENV] = "test-strong-model";
+    delete process.env.SARVAM_BASE_URL;
     fetchMock = vi.fn();
     globalThis.fetch = fetchMock as unknown as typeof fetch;
   });
@@ -135,9 +134,9 @@ describe("Bolna page function routes", () => {
   afterEach(() => {
     hub.close();
     globalThis.fetch = original.fetch;
-    restoreEnv(PAGE_PLAN_API_KEY_ENV, original.apiKey);
-    restoreEnv(PAGE_PLAN_MODEL_ENV, original.model);
-    restoreEnv(PAGE_PLAN_ENDPOINT_ENV, original.endpoint);
+    restoreEnv(SARVAM_API_KEY_ENV, original.apiKey);
+    restoreEnv(SARVAM_CHAT_MODEL_ENV, original.model);
+    restoreEnv("SARVAM_BASE_URL", original.baseUrl);
     vi.restoreAllMocks();
   });
 

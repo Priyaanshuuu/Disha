@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { PlanResultSchema, type PlanResult } from "@disha/shared";
 import {
-  REASONER_TIMEOUT_MS,
-  type PagePlanApiRequest,
-  type ReasonerConfig,
-} from "./contract";
+  SARVAM_CHAT_COMPLETIONS_PATH,
+  SarvamError,
+  sarvamJson,
+  type SarvamConfig,
+} from "../../../lib/sarvam";
+import { REASONER_TIMEOUT_MS, type PagePlanApiRequest } from "./contract";
 
 type ReasonerErrorCode =
   | "upstream"
@@ -47,7 +49,8 @@ const SYSTEM_PROMPT = [
   "If the intent is to continue after navigation, choose the next visible control on the current page instead of repeating the navigation instruction.",
   "Never claim the caller is on the right page unless targetId is returned from the live snapshot.",
   "Never return a targetId for a candidate with sensitive true; return notFound true with evidence 'sensitive-live-candidate-rejected' and speak the short self-fill refusal.",
-  "Never propose typing, reading, submitting, paying or solving an OTP, Aadhaar, PAN, password, card/CVV, CAPTCHA, login or final-submit control.",
+  "Never propose typing, reading, or sharing OTP, Aadhaar, PAN, password, card/CVV, CAPTCHA, or other secret values. Sensitive fields must be filled by the user.",
+  "Non-sensitive actions (click/select/navigate/submit) may be suggested when the target is a visible non-sensitive control.",
   "If two controls look equally likely, set confidence below 0.7 and prefer notFound with one clarifying question.",
 ].join("\n");
 
@@ -110,38 +113,41 @@ function parseModelJson(content: string): unknown {
 
 export async function requestReasonerPlan(
   input: PagePlanApiRequest,
-  config: ReasonerConfig,
+  config: SarvamConfig & { model: string },
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<PlanResult> {
-  let upstream: Response;
+  let rawBody: unknown;
   try {
-    upstream = await fetchImpl(config.endpoint, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        "Content-Type": "application/json",
+    const result = await sarvamJson<unknown>(
+      config,
+      {
+        path: SARVAM_CHAT_COMPLETIONS_PATH,
+        body: {
+          model: config.model,
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content: buildUserMessage(input) },
+          ],
+          response_format: { type: "json_object" },
+          temperature: 0,
+        },
+        timeoutMs: REASONER_TIMEOUT_MS,
+        requestId: `page-plan-${input.turnId}`,
       },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: buildUserMessage(input) },
-        ],
-        response_format: { type: "json_object" },
-        temperature: 0,
-      }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(REASONER_TIMEOUT_MS),
-    });
-  } catch {
+      fetchImpl,
+    );
+    rawBody = result.data;
+  } catch (error) {
+    if (error instanceof SarvamError) {
+      // Invalid JSON from Sarvam is surfaced as invalid-response for planner fallback.
+      if (error.code === "invalid-response") {
+        throw new ReasonerError("invalid-response");
+      }
+      throw new ReasonerError("upstream");
+    }
     throw new ReasonerError("upstream");
   }
 
-  if (!upstream.ok) {
-    throw new ReasonerError("upstream");
-  }
-
-  const rawBody: unknown = await upstream.json().catch(() => null);
   const parsedBody = ReasonerResponseSchema.safeParse(rawBody);
   if (!parsedBody.success) {
     throw new ReasonerError("invalid-response");
