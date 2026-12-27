@@ -35,11 +35,13 @@ export async function OPTIONS(): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const reqId = `stt-${Date.now()}`;
   let config;
   try {
     config = requireSarvamConfig();
   } catch (error) {
     const e = error as SarvamError;
+    console.warn("[disha-stt]", { reqId, event: "missing_config", code: e.code ?? "missing-key" });
     return errorJson(503, e.code ?? "missing-key", "Sarvam is not configured on the server.");
   }
 
@@ -47,11 +49,13 @@ export async function POST(request: Request): Promise<Response> {
   try {
     form = await request.formData();
   } catch {
+    console.warn("[disha-stt]", { reqId, event: "bad_form_data" });
     return errorJson(400, "invalid-request", "Expected multipart/form-data audio upload.");
   }
 
   const file = form.get("file") ?? form.get("audio");
   if (!(file instanceof File)) {
+    console.warn("[disha-stt]", { reqId, event: "missing_audio" });
     return errorJson(400, "missing-audio", "Missing audio file field ('file').");
   }
   if (file.size <= 0) {
@@ -70,6 +74,8 @@ export async function POST(request: Request): Promise<Response> {
     config.sttModel ||
     DEFAULT_SARVAM_STT_MODEL;
 
+  console.info("[disha-stt]", { reqId, event: "request", fileName: file.name, fileType: file.type, fileSize: file.size, languageInput: languageInput ?? null, model });
+
   const out = new FormData();
   out.append("file", file, file.name || "audio.webm");
   out.append("model", model);
@@ -84,14 +90,16 @@ export async function POST(request: Request): Promise<Response> {
     const { data, requestId } = await sarvamMultipart<unknown>(config, {
       path: SARVAM_STT_REST_PATH,
       form: out,
-      requestId: `stt-${Date.now()}`,
+      requestId: reqId,
     });
     const parsed = SttResponseSchema.safeParse(data);
     if (!parsed.success) {
+      console.warn("[disha-stt]", { reqId, event: "invalid_response" });
       return errorJson(502, "invalid-response", "Sarvam STT returned an unexpected response.");
     }
     const transcript = (parsed.data.transcript ?? "").trim();
     const languageCode = parsed.data.language_code ?? (languageInput ? toSarvamLanguageCode(languageInput) : "en-IN");
+    console.info("[disha-stt]", { reqId, event: "transcript", transcriptLength: transcript.length, languageCode, requestId: parsed.data.request_id ?? requestId, transcriptPreview: transcript.slice(0, 120) });
     return Response.json(
       {
         transcript,
@@ -109,6 +117,7 @@ export async function POST(request: Request): Promise<Response> {
       e.code === "timeout" ? 504 :
       e.code === "missing-key" ? 503 :
       e.status && e.status >= 400 && e.status < 500 ? 502 : 502;
-    return errorJson(status, e.code ?? "upstream", "STT request failed.");
+    console.warn("[disha-stt]", { reqId, event: "error", code: e.code ?? "upstream", status: e.status ?? null, message: e.message });
+    return errorJson(status, e.code ?? "upstream", `STT request failed: ${e.code ?? "upstream"}${e.status ? ` (${e.status})` : ""}`);
   }
 }

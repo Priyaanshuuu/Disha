@@ -84,6 +84,74 @@ const STATE_BUTTONS: Array<{
   { state: "text-only", label: "Text only", action: { type: "text" } },
 ];
 
+function writeString(view: DataView, offset: number, value: string): void {
+  for (let i = 0; i < value.length; i += 1) view.setUint8(offset + i, value.charCodeAt(i));
+}
+
+function floatTo16BitPCM(view: DataView, offset: number, input: Float32Array): void {
+  for (let i = 0; i < input.length; i += 1) {
+    const s = Math.max(-1, Math.min(1, input[i] ?? 0));
+    view.setInt16(offset + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+}
+
+function resampleToMono16k(buffer: AudioBuffer): Float32Array {
+  const targetRate = 16000;
+  const sourceRate = buffer.sampleRate;
+  const length = Math.max(1, Math.round(buffer.duration * targetRate));
+  const out = new Float32Array(length);
+  const channels = buffer.numberOfChannels;
+  for (let i = 0; i < length; i += 1) {
+    const start = Math.floor((i * sourceRate) / targetRate);
+    const end = Math.min(buffer.length, Math.floor(((i + 1) * sourceRate) / targetRate) + 1);
+    let sum = 0;
+    let count = 0;
+    for (let j = start; j < end; j += 1) {
+      let sample = 0;
+      for (let c = 0; c < channels; c += 1) sample += buffer.getChannelData(c)[j] ?? 0;
+      sum += sample / channels;
+      count += 1;
+    }
+    out[i] = count > 0 ? sum / count : 0;
+  }
+  return out;
+}
+
+function encodeWav(buffer: AudioBuffer): ArrayBuffer {
+  const samples = resampleToMono16k(buffer);
+  const dataLength = samples.length * 2;
+  const out = new ArrayBuffer(44 + dataLength);
+  const view = new DataView(out);
+  writeString(view, 0, "RIFF");
+  view.setUint32(4, 36 + dataLength, true);
+  writeString(view, 8, "WAVE");
+  writeString(view, 12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true);
+  view.setUint32(28, 16000 * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeString(view, 36, "data");
+  view.setUint32(40, dataLength, true);
+  floatTo16BitPCM(view, 44, samples);
+  return out;
+}
+
+async function blobToWav16k(blob: Blob): Promise<Blob> {
+  const arrayBuffer = await blob.arrayBuffer();
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const audioCtx = new AudioCtx();
+  try {
+    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer.slice(0));
+    const wav = encodeWav(audioBuffer);
+    return new Blob([wav], { type: "audio/wav" });
+  } finally {
+    await audioCtx.close().catch(() => undefined);
+  }
+}
+
 function normalizeBackendOrigin(value: string): string {
   const trimmed = value.trim().replace(/\/+$/, "");
   if (!trimmed) {
@@ -272,7 +340,7 @@ export function App() {
               lastAdvanceKeyRef.current = key;
               if (autoAdvanceTimerRef.current) window.clearTimeout(autoAdvanceTimerRef.current);
               autoAdvanceTimerRef.current = window.setTimeout(() => {
-                requestGuidanceRef.current(lastIntentRef.current || "next step");
+                requestGuidanceRef.current("What is the next step on this page?");
               }, 900);
             }
           }
@@ -291,6 +359,7 @@ export function App() {
           ? undefined
           : performance.now() - inspectStartedAtRef.current;
       if (response.method === "page_click") {
+        console.info("[disha-voice] page_click response", response);
         if (!response.ok) {
           emitTrace("bridge", "failure", response.error.code, {
             turnId: response.turnId,
@@ -301,16 +370,7 @@ export function App() {
           setNotice(response.error.message);
           return;
         }
-        if (autoAdvanceRef.current && lastIntentRef.current) {
-          const key = `${response.turnId}|click`;
-          if (lastAdvanceKeyRef.current !== key) {
-            lastAdvanceKeyRef.current = key;
-            if (autoAdvanceTimerRef.current) window.clearTimeout(autoAdvanceTimerRef.current);
-            autoAdvanceTimerRef.current = window.setTimeout(() => {
-              requestGuidanceRef.current(lastIntentRef.current || "next step");
-            }, 900);
-          }
-        }
+        setNotice("Clicked. If the page changed, I’ll guide the next step.");
         return;
       }
       if (!response.ok) {
@@ -368,6 +428,7 @@ export function App() {
       const pendingIntent = pendingIntentRef.current;
       if (pendingIntent) {
         pendingIntentRef.current = null;
+        console.info("[disha-voice] snapshot received -> running plan", { pendingIntent, signature: snapshot.signature, candidates: snapshot.candidates?.length });
         void runPlanRef.current?.(pendingIntent, snapshot);
       } else {
         dispatch({ type: "speak" });
@@ -691,6 +752,7 @@ export function App() {
     const origin = normalizeBackendOrigin(backendOriginInput);
     const turnId = currentTurnRef.current ?? createPrefixedId("turn");
     dispatch({ type: "think" });
+    console.info("[disha-voice] planning", { intent, turnId, snapshotSignature: (snapshot as any)?.signature, candidates: (snapshot as any)?.candidates?.length });
     try {
       const res = await fetch(`${origin}/api/page-plan`, {
         method: "POST",
@@ -705,7 +767,9 @@ export function App() {
         }),
       });
       const plan = await res.json() as any;
+      console.info("[disha-voice] plan response", { status: res.status, plan });
       const say = language === "hi" ? (plan.sayHi || plan.sayEn) : language === "bn" ? (plan.sayBn || plan.sayEn) : (plan.sayEn || plan.sayHi);
+      const explicitClickIntent = /\b(click|press|tap|open|go back|back|submit|next|continue|select|choose)\b/i.test(intent);
       if (plan?.targetId && plan?.notFound !== true) {
         lastTargetIdRef.current = plan.targetId;
         highlightTarget(plan.targetId, say || plan.evidence || "Next step");
@@ -714,10 +778,13 @@ export function App() {
         const target = (snapshot as any)?.candidates?.find((c: any) => c?.id === plan.targetId);
         const sensitive = Boolean(target?.sensitive);
         const action = String(plan?.action ?? "").toLowerCase();
-        const shouldClick = !sensitive && ["click", "navigate", "submit"].includes(action);
+        const safeRole = ["button", "link", "tab", "menuitem", "checkbox", "radio", "switch"].includes(String(target?.role ?? "").toLowerCase());
+        const shouldClick = !sensitive && (["click", "navigate", "submit"].includes(action) || ((action === "none" || action === "" ) && explicitClickIntent && safeRole));
+        console.info("[disha-voice] action decision", { targetId: plan.targetId, action: plan?.action, sensitive, role: target?.role, explicitClickIntent, safeRole, shouldClick });
         if (shouldClick) {
           const port = portRef.current;
           if (port && connectedRef.current) {
+            console.info("[disha-voice] sending page_click", { targetId: plan.targetId, turnId });
             postPanelMessage(port, {
               type: "panel:bridge",
               sessionId,
@@ -729,9 +796,14 @@ export function App() {
                 id: plan.targetId,
               },
             });
+          } else {
+            console.warn("[disha-voice] click skipped: no port/connection");
           }
+        } else {
+          console.info("[disha-voice] click not auto-sent (manual Click target available)");
         }
       } else {
+        console.info("[disha-voice] no target from plan", { notFound: plan?.notFound, evidence: plan?.evidence });
         setNotice(say || "I could not find that option on this page.");
       }
       emitTrace("reasoner", plan?.notFound ? "failure" : "success", plan?.notFound ? "not-found" : "found", {
@@ -739,8 +811,14 @@ export function App() {
         detail: plan?.evidence,
         confidence: typeof plan?.confidence === "number" ? plan.confidence : undefined,
       });
-      await speakText(say || "");
-    } catch {
+      const shouldSpeak = !(explicitClickIntent && (plan?.targetId && plan?.notFound !== true));
+      if (shouldSpeak) {
+        await speakText(say || "");
+      } else {
+        console.info("[disha-voice] command detected; skipping spoken guidance", { intent });
+      }
+    } catch (err) {
+      console.warn("[disha-voice] planning failed", err);
       setNotice("Could not get a plan. Check backend connection.");
       dispatch({ type: "error" });
       transitionTurn({ type: "problem" }, "plan-request-failed");
@@ -751,6 +829,7 @@ export function App() {
   const requestGuidance = (intent: string): void => {
     const clean = intent.trim();
     if (!clean) return;
+    console.info("[disha-voice] requestGuidance", { intent: clean });
     lastIntentRef.current = clean;
     pendingIntentRef.current = clean;
     inspectPage();
@@ -770,18 +849,25 @@ export function App() {
       recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
         setIsRecording(false);
-        const blob = new Blob(recordedChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        const rawBlob = new Blob(recordedChunksRef.current, { type: recorder.mimeType || "audio/webm" });
         recordedChunksRef.current = [];
-        if (blob.size < 1000) return;
+        if (rawBlob.size < 1000) return;
         dispatch({ type: "think" });
         try {
           const origin = normalizeBackendOrigin(backendOriginInput);
+          const wavBlob = await blobToWav16k(rawBlob);
+          console.info("[disha-voice] converted audio", { rawBytes: rawBlob.size, rawType: rawBlob.type, wavBytes: wavBlob.size });
           const fd = new FormData();
-          fd.append("file", blob, "speech.webm");
+          fd.append("file", wavBlob, "speech.wav");
           fd.append("language", language);
+          console.info("[disha-voice] sending STT", { origin, language, bytes: wavBlob.size, type: wavBlob.type });
           const res = await fetch(`${origin}/api/voice/stt`, { method: "POST", body: fd });
-          if (!res.ok) throw new Error(`stt-${res.status}`);
-          const data = await res.json() as any;
+          const data = await res.json().catch(() => ({})) as any;
+          console.info("[disha-voice] STT response", { status: res.status, data });
+          if (!res.ok) {
+            const msg = typeof data?.error?.message === "string" ? data.error.message : `STT failed (${res.status})`;
+            throw new Error(msg);
+          }
           const transcript = String(data?.transcript ?? "").trim();
           if (!transcript) {
             setNotice("I couldn't hear that clearly. Please try again.");
@@ -789,9 +875,12 @@ export function App() {
             return;
           }
           setSentText(transcript);
+          setNotice(`Heard: ${transcript}`);
+          console.info("[disha-voice] transcript -> guidance", { transcript });
           requestGuidance(transcript);
-        } catch {
-          setNotice("Voice input failed. Check backend connection.");
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Voice input failed.";
+          setNotice(`Voice input failed: ${msg}`);
           dispatch({ type: "error" });
         }
       };
