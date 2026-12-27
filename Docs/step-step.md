@@ -3,6 +3,15 @@
 > Purpose: execute **Plan B** from `Docs/plan.md` in small, approved increments.
 > Rule: **one step at a time**. Do not start the next step until the current step is implemented, tested, reported with evidence, and explicitly approved by the user.
 
+## Status (as of 2026-12-28)
+
+- Step 0-8: approved/completed.
+- Step 9: approved (REST STT/TTS default; realtime WS code present but best-effort).
+- Step 10: approved (Bolna runtime path removed/stubbed; Sarvam runtime active).
+- Step 11: approved (knowledge flow cards + auto flow-card grounding added).
+- Step 12: approved (logging/safe planner fallback hardening).
+- Step 13: in progress (docs/demo packaging).
+
 ## Working protocol (applies to every step)
 
 1. **Analyze** the step: confirm files, current behavior, and risks.
