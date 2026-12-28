@@ -112,15 +112,11 @@ export async function planPage(
   }
 
   if (modelPlan.notFound === true) {
-    // Preserve model's clarifying/guidance message (it may ask what the user wants).
-    const plan = PlanResultSchema.parse({
-      ...modelPlan,
-      targetId: undefined,
-      notFound: true,
-      evidence: normalizeEvidence(modelPlan.evidence),
-    });
     return {
-      plan,
+      plan: createNotFoundPlan(
+        resolvedInput.turnId,
+        normalizeEvidence(modelPlan.evidence) || "no live candidate matched the request",
+      ),
       reason: "not-found",
       cacheHit: false,
     };

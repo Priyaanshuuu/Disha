@@ -30,4 +30,4 @@ export const SnapshotSchema = z
 export type ElementCandidate = z.infer<typeof ElementCandidateSchema>;
 export type Snapshot = z.infer<typeof SnapshotSchema>;
 
-export const MAX_SNAPSHOT_BYTES = 15 * 1024;
+export const MAX_SNAPSHOT_BYTES = 24 * 1024;

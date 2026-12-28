@@ -886,10 +886,7 @@ export function App() {
           await requestGeneralAnswer(intent);
           return;
         }
-        const extra = looksLikeHowTo(intent)
-          ? " If you want, ask me for general steps and I can explain."
-          : "";
-        setNotice((say || "I could not find that option on this page.") + extra);
+        setNotice(say || "Hey, I am not able to get it. You may check yourself.");
       }
       emitTrace("reasoner", plan?.notFound ? "failure" : "success", plan?.notFound ? "not-found" : "found", {
         turnId,
@@ -1096,7 +1093,7 @@ export function App() {
       recorder.start();
       setIsRecording(true);
       dispatch({ type: "voice:start" });
-      setNotice("Listening...");
+      setNotice(`Listening (${language === "hi" ? "Hindi" : language === "bn" ? "Bengali" : "English"})...`);
     } catch {
       setNotice("Microphone permission was blocked.");
       dispatch({ type: "error" });

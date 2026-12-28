@@ -8,8 +8,8 @@ import type { Bbox, ElementView, SnapshotSource } from "./types";
 
 // Configurable caps (tune per site without editing logic).
 export const SNAPSHOT_LIMITS = {
-  maxCandidates: 80,
-  maxTextChars: 1_400,
+  maxCandidates: 120,
+  maxTextChars: 4_000,
   maxUrlChars: 2_048,
   maxTitleChars: 300,
 } as const;
@@ -203,14 +203,25 @@ export function buildSnapshotFromElements(
 
   const candidates = [...pinnedKept.map((v) => toCandidate(v, true)), ...restKept.map((v) => toCandidate(v, false))];
 
-  // Compact whole-page summary (helps planner understand page motive).
-  const headings = visible.filter((v) => v.role === "heading").slice(0, 8).map((v) => redactCandidateName(v.name, v.role)).filter(Boolean);
-  const navItems = visible.filter((v) => v.region === "nav" && v.interactive).slice(0, 10).map((v) => redactCandidateName(v.name, v.role)).filter(Boolean);
-  const mainItems = visible.filter((v) => (v.region === "main" || v.region === "dialog") && v.interactive).slice(0, 12).map((v) => redactCandidateName(v.name, v.role)).filter(Boolean);
+  // Structured whole-page digest (helps planner understand full page, not just central area).
+  const byRegion = (region: string) => visible.filter((v) => v.region === region);
+  const fmt = (v: ElementView) => {
+    const n = redactCandidateName(v.name, v.role).replace(/\s+/g, " ").trim().slice(0, 60);
+    return n ? `${v.role}:${n}` : "";
+  };
+  const list = (arr: ElementView[], n: number) => Array.from(new Set(arr.map(fmt).filter(Boolean))).slice(0, n).join(" | ");
+  const headings = visible.filter((v) => v.role === "heading").slice(0, 12).map((v) => redactCandidateName(v.name, v.role)).filter(Boolean);
+  const forms = visible.filter((v) => ["textbox","searchbox","combobox","spinbutton","checkbox","radio"].includes(v.role)).slice(0, 20);
   const summary = [
+    `URL: ${source.url}`,
+    source.title ? `Title: ${source.title}` : "",
     headings.length ? `Headings: ${headings.join(" | ")}` : "",
-    navItems.length ? `Nav: ${navItems.join(" | ")}` : "",
-    mainItems.length ? `Main: ${mainItems.join(" | ")}` : "",
+    `Nav: ${list(byRegion("nav"), 20) || "(none)"}`,
+    `Main: ${list(byRegion("main"), 30) || "(none)"}`,
+    `Dialog: ${list(byRegion("dialog"), 12) || "(none)"}`,
+    `Aside: ${list(byRegion("aside"), 10) || "(none)"}`,
+    `Footer: ${list(byRegion("footer"), 10) || "(none)"}`,
+    forms.length ? `Form fields: ${list(forms, 20)}` : "",
   ].filter(Boolean).join("\n");
   const text = redactText([summary, source.text].filter(Boolean).join("\n\n").slice(0, limits.maxTextChars));
 

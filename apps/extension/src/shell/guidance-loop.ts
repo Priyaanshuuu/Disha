@@ -56,8 +56,10 @@ function norm(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9\u0900-\u09ff\s]/g, " ").replace(/\s+/g, " ").trim();
 }
 
+const STOP_WORDS = new Set(["click","press","tap","open","go","to","the","a","an","on","in","at","for","and","then","next","step","page","website","button","link","tab","menu","item","field","option","icon","use","using","select","choose","find"]);
+
 function tokens(value: string): string[] {
-  return norm(value).split(" ").filter((t) => t.length > 1);
+  return norm(value).split(" ").filter((t) => t.length > 1 && !STOP_WORDS.has(t));
 }
 
 export function computePageSignature(snapshot: Snapshot): string {
@@ -73,31 +75,42 @@ function goalWantsType(subGoal: string): boolean {
 
 export function groundSubGoal(subGoal: string, snapshot: Snapshot): GroundedTarget | null {
   const goal = tokens(subGoal);
+  const rawGoal = norm(subGoal);
   if (goal.length === 0) return null;
   const wantsType = goalWantsType(subGoal);
-  let best: GroundedTarget | null = null;
+  const scored: GroundedTarget[] = [];
   for (const c of snapshot.candidates ?? []) {
     if (!c.visible || c.sensitive) continue;
     const name = norm(c.name || "");
     if (!name) continue;
     const nameTokens = tokens(name);
     let score = 0;
+    // strong exact/containment match
+    if (name === rawGoal) score += 30;
+    if (name.length >= 3 && rawGoal.includes(name)) score += 14;
+    if (name.length >= 3 && name.includes(rawGoal) && rawGoal.length >= 3) score += 12;
     for (const t of goal) {
       if (name === t) score += 8;
-      else if (name.includes(t)) score += 3;
-      else if (nameTokens.includes(t)) score += 4;
+      else if (nameTokens.includes(t)) score += 5;
+      else if (name.includes(t)) score += 2;
     }
     if (score === 0) continue;
-    // Role weighting
-    if (wantsType && (c.role === "textbox" || c.role === "searchbox" || c.role === "combobox")) score += 6;
-    if (!wantsType && (c.role === "button" || c.role === "link" || c.role === "tab" || c.role === "menuitem" || c.role === "radio")) score += 4;
-    if (c.interactive) score += 2;
-    // Prefer main/dialog over nav for task actions
-    if (c.region === "main" || c.region === "dialog") score += 2;
-    if (c.region === "nav") score -= 1;
-    if (!best || score > best.score) best = { candidate: c, score };
+    // Penalize generic/empty labels hard
+    if (["link", "button", "icon", "image", "menu", "click here", "here"].includes(name)) score -= 20;
+    // Role weighting (small only)
+    if (wantsType && (c.role === "textbox" || c.role === "searchbox" || c.role === "combobox")) score += 4;
+    if (!wantsType && (c.role === "button" || c.role === "link" || c.role === "tab" || c.role === "menuitem" || c.role === "radio")) score += 2;
+    if (c.interactive) score += 1;
+    scored.push({ candidate: c, score });
   }
-  if (!best || best.score < 4) return null;
+  scored.sort((a,b)=>b.score-a.score);
+  const best = scored[0];
+  const second = scored[1];
+  if (!best) return null;
+  // Strict: require strong match and clear winner.
+  const strong = best.score >= 14;
+  const clearWinner = !second || best.score >= second.score + 4 || best.score >= 30;
+  if (!strong || !clearWinner) return null;
   return best;
 }
 

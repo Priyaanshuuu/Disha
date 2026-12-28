@@ -60,9 +60,9 @@ export type PlanReason =
   | "unconfigured";
 
 const NOT_FOUND_SAY = {
-  hi: "मुझे यह विकल्प इस पेज पर नहीं दिख रहा। कृपया बताएँ कि आप किस विकल्प को ढूंढ रहे हैं?",
-  en: "I can't see that option on this page. Which option are you looking for?",
-  bn: "আমি এই পেজে সেই অপশনটি দেখতে পাচ্ছি না। আপনি কোন অপশনটি খুঁজছেন?",
+  hi: "Hey, mujhe yeh nahi mil pa raha. Aap khud check kar lijiye.",
+  en: "Hey, I am not able to get it. You may check yourself.",
+  bn: "Hey, ami eta khuje pachchi na. Apni nije dekhe nin.",
 } as const;
 
 export function createNotFoundPlan(turnId: string, evidence: string): PlanResult {
