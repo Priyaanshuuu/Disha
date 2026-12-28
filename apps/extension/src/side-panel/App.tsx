@@ -199,6 +199,9 @@ export function App() {
   const [micConsent, setMicConsent] = useState(false);
   const [typed, setTyped] = useState("");
   const [pendingClick, setPendingClick] = useState<{ targetId: string; label: string; turnId: string } | null>(null);
+  const [autoClickApproved, setAutoClickApproved] = useState(false);
+  const autoClickApprovedRef = useRef(false);
+  useEffect(() => { autoClickApprovedRef.current = autoClickApproved; }, [autoClickApproved]);
   const [sentText, setSentText] = useState("");
   const [sessionId] = useState(() => createPrefixedId("disha"));
   const [context, setContext] = useState<PageContext>({
@@ -852,7 +855,17 @@ export function App() {
         const safeRole = ["button", "link", "tab", "menuitem", "checkbox", "radio", "switch"].includes(String(target?.role ?? "").toLowerCase());
         const shouldClick = !sensitive && (["click", "navigate", "submit"].includes(action) || ((action === "none" || action === "" ) && explicitClickIntent && safeRole));
         console.info("[disha-voice] action decision", { targetId: plan.targetId, action: plan?.action, sensitive, role: target?.role, explicitClickIntent, safeRole, shouldClick });
-        if (shouldClick) {
+        if (shouldClick && autoClickApprovedRef.current) {
+          const port = portRef.current;
+          if (port && connectedRef.current) {
+            console.info("[disha-voice] auto-click (approved)", { targetId: plan.targetId, turnId });
+            didAutoClick = true;
+            postPanelMessage(port, { type: "panel:bridge", sessionId, requestId: createPrefixedId("req"), request: { method: "page_click", disha_session_id: sessionId, turnId, id: plan.targetId } });
+            setNotice((say || "") + " (Clicked automatically.)");
+          } else {
+            setNotice(say || "");
+          }
+        } else if (shouldClick) {
           const label = String(target?.name || plan?.evidence || "this button");
           setPendingClick({ targetId: plan.targetId, label, turnId });
           setNotice((say || "") + ` (Press "Confirm click" to proceed.)`);
@@ -919,13 +932,37 @@ export function App() {
     g.lastSignature = computePageSignature(snapshot);
     const instruction = buildInstruction(g, grounded);
     console.info("[disha-guidance] narrate", { stepIndex: instruction.stepIndex, total: instruction.totalSteps, targetId: instruction.targetElementId, label: instruction.targetLabel, subGoal: step.subGoal });
+    let autoClicked = false;
     if (instruction.targetElementId) {
       lastTargetIdRef.current = instruction.targetElementId;
       highlightTarget(instruction.targetElementId, instruction.targetLabel || "Next step");
-      setPendingClick(null);
+      const target = (snapshot?.candidates ?? []).find((c: any) => c?.id === instruction.targetElementId);
+      const role = String(target?.role || instruction.targetRole || "").toLowerCase();
+      const isTypeTarget = ["textbox", "searchbox", "combobox", "spinbutton"].includes(role);
+      const safeRole = ["button", "link", "tab", "menuitem", "checkbox", "radio", "switch"].includes(role);
+      if (autoClickApprovedRef.current && safeRole && !isTypeTarget && !target?.sensitive) {
+        const port = portRef.current;
+        const turnId = currentTurnRef.current ?? createPrefixedId("turn");
+        if (port && connectedRef.current) {
+          autoClicked = true;
+          g.awaitingUserAction = true;
+          postPanelMessage(port, { type: "panel:bridge", sessionId, requestId: createPrefixedId("req"), request: { method: "page_click", disha_session_id: sessionId, turnId, id: instruction.targetElementId } });
+          setNotice(instruction.instruction + " (Clicked automatically.)");
+          console.info("[disha-guidance] auto-click (approved)", { targetId: instruction.targetElementId });
+        }
+      } else if (safeRole && !isTypeTarget && !target?.sensitive) {
+        const turnId = currentTurnRef.current ?? createPrefixedId("turn");
+        setPendingClick({ targetId: instruction.targetElementId, label: instruction.targetLabel || "this element", turnId });
+      } else {
+        setPendingClick(null);
+      }
     }
-    setNotice(instruction.instruction);
-    await speakText(instruction.instruction);
+    if (!autoClicked) {
+      setNotice(instruction.instruction + ((instruction.targetElementId && !autoClickApprovedRef.current) ? " (Press \"Confirm click\" to proceed.)" : ""));
+      await speakText(instruction.instruction);
+    } else {
+      await speakText(instruction.instruction);
+    }
   };
 
   const startGuidanceTask = async (task: string, snapshot: any): Promise<void> => {
@@ -1277,6 +1314,14 @@ export function App() {
               Reset
             </button>
           </div>
+          <label className="consent" style={{ marginTop: 10 }}>
+            <input
+              type="checkbox"
+              checked={autoClickApproved}
+              onChange={(event) => setAutoClickApproved(event.target.checked)}
+            />
+            <span>Allow Disha to auto-click safe page actions (no credentials/filling)</span>
+          </label>
           <label className="consent" style={{ marginTop: 8 }}>
             <input
               type="checkbox"
