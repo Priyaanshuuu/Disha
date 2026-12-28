@@ -170,8 +170,59 @@ export async function requestReasonerPlan(
     throw new ReasonerError("invalid-response");
   }
 
+  // Tolerate common model shape drift (null targetId / missing optional fields) before strict validation.
+  if (rawPlan && typeof rawPlan === "object" && !Array.isArray(rawPlan)) {
+    const obj = { ...(rawPlan as Record<string, unknown>) };
+    if (obj.targetId === null || obj.targetId === "") delete obj.targetId;
+    if (obj.notFound === false) delete obj.notFound;
+
+    // Name-based fallback (grounded): if model omitted targetId but gave clear evidence/action,
+    // resolve to a unique visible non-sensitive snapshot candidate by name.
+    const hasTarget = typeof obj.targetId === "string" && obj.targetId.length > 0;
+    const notFound = obj.notFound === true;
+    const action = typeof obj.action === "string" ? obj.action : undefined;
+    const evidence = typeof obj.evidence === "string" ? obj.evidence : "";
+    if (!hasTarget && !notFound && action && ["click", "navigate", "submit", "select"].includes(action)) {
+      const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9\u0900-\u09ff\s]/g, " ").replace(/\s+/g, " ").trim();
+      const needle = norm(evidence);
+      if (needle) {
+        const candidates = input.snapshot.candidates.filter((c) => c.visible && !c.sensitive);
+        const scored = candidates.map((c) => {
+          const name = norm(c.name || "");
+          let score = 0;
+          if (!name) return { c, score };
+          if (name === needle) score = 100;
+          else if (name.includes(needle) || needle.includes(name)) score = 70;
+          else {
+            const nWords = needle.split(" ").filter((w) => w.length > 2);
+            const hits = nWords.filter((w) => name.includes(w)).length;
+            score = hits > 0 ? hits * 10 : 0;
+          }
+          // small boost for button/link role on click
+          if (action === "click" && (c.role === "button" || c.role === "link" || c.role === "radio" || c.role === "tab" || c.role === "menuitem")) score += 5;
+          return { c, score };
+        }).filter((x) => x.score > 0).sort((a,b) => b.score - a.score);
+        const top = scored[0];
+        const second = scored[1];
+        if (top && top.score >= 70 && (!second || top.score - second.score >= 20 || top.score === 100)) {
+          obj.targetId = top.c.id;
+          console.info("[disha-plan] name-fallback resolved", { turnId: input.turnId, evidence, targetId: top.c.id, name: top.c.name, role: top.c.role, score: top.score });
+        } else {
+          console.info("[disha-plan] name-fallback unresolved", { turnId: input.turnId, evidence, top: top ? { id: top.c.id, name: top.c.name, score: top.score } : null, second: second ? { id: second.c.id, name: second.c.name, score: second.score } : null });
+        }
+      }
+    }
+
+    rawPlan = obj;
+  }
+
   const plan = PlanResultSchema.safeParse(rawPlan);
   if (!plan.success) {
+    console.error("[disha-plan] invalid-plan", {
+      turnId: input.turnId,
+      issues: plan.error.issues.slice(0, 8).map((i) => ({ path: i.path.join("."), message: i.message, code: i.code })),
+      rawPreview: typeof content === "string" ? content.slice(0, 800) : null,
+    });
     throw new ReasonerError("invalid-plan");
   }
   if (plan.data.turnId !== input.turnId) {

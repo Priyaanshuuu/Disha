@@ -130,9 +130,19 @@ export async function planPage(
     };
   }
 
-  const target = resolvedInput.snapshot.candidates.find(
+  let target = resolvedInput.snapshot.candidates.find(
     (candidate) => candidate.id === modelPlan.targetId,
   );
+  if ((!target || !target.visible || !target.interactive) && modelPlan.targetId) {
+    // Name fallback: model may have returned a name/label instead of candidate ID.
+    const needle = modelPlan.targetId.toLowerCase().replace(/[^a-z0-9\u0900-\u09ff\s]/g, " ").replace(/\s+/g, " ").trim();
+    const byName = resolvedInput.snapshot.candidates.filter((c) => c.visible && c.interactive && !c.sensitive);
+    const exact = byName.filter((c) => c.name.toLowerCase().replace(/[^a-z0-9\u0900-\u09ff\s]/g, " ").replace(/\s+/g, " ").trim() === needle);
+    if (exact.length === 1) {
+      target = exact[0];
+      console.info("[disha-plan] targetId-name-fallback", { turnId: resolvedInput.turnId, from: modelPlan.targetId, to: target.id, name: target.name });
+    }
+  }
   if (!target || !target.visible || !target.interactive) {
     return {
       plan: createNotFoundPlan(
@@ -153,6 +163,7 @@ export async function planPage(
 
   const plan = PlanResultSchema.parse({
     ...modelPlan,
+    targetId: target.id,
     evidence: normalizeEvidence(modelPlan.evidence),
   });
   cache.set(cacheKey, plan);
