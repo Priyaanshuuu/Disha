@@ -11,6 +11,7 @@ export const ElementCandidateSchema = z
     bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]),
     interactive: z.boolean(),
     sensitive: z.boolean(),
+    region: z.enum(["main", "nav", "footer", "aside", "dialog", "other"]).optional(),
   })
   .strict();
 

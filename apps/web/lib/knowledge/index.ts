@@ -35,10 +35,11 @@ export function findFlowCard(input: { url?: string; title?: string; hint?: strin
     }
     const goalWords = norm(card.goal).split(" ").filter((w) => w.length > 3);
     for (const w of goalWords) if (hint.includes(w)) { score += 1; reasons.push(`goal:${w}`); }
-    const hintWords = ["status", "check", "aadhaar", "uidai", "download", "login", "mock", "portal", "application"];
+    const hintWords = ["status", "check", "aadhaar", "uidai", "download", "login", "mock", "portal", "application", "api", "key", "sarvam", "indus", "create"];
     for (const w of hintWords) if (hint.includes(w) && (norm(card.goal).includes(w) || norm(card.id).includes(w) || portal.includes(w) || url.includes(w))) score += 1;
     if (includesAny(url, ["localhost", "127.0.0.1"]) && card.id.includes("mock-portal")) { score += 6; reasons.push("localhost-mock"); }
     if (url.includes("uidai") && card.id.includes("uidai")) { score += 6; reasons.push("uidai-domain"); }
+    if ((url.includes("indus sarvam") || url.includes("sarvam")) && card.id.includes("sarvam-indus")) { score += 6; reasons.push("sarvam-domain"); }
     if (score > 0 && (!best || score > best.score)) {
       best = { flowCard: card, score, reason: reasons.join(",") || "keyword" };
     }

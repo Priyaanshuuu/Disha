@@ -7,6 +7,7 @@
 } from "@disha/shared";
 import { classifyActionTag, detectFlow, matchSiteAdapter } from "../page/site-adapters";
 import { classifyIntent, looksLikeHowTo } from "../shell/intent-router";
+import { buildInstruction, computePageSignature, createGuidanceState, groundSubGoal, type GuidanceState } from "../shell/guidance-loop";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { RealtimeSttClient } from "../voice/stt-realtime";
 import { RealtimeTtsClient } from "../voice/tts-realtime";
@@ -197,6 +198,7 @@ export function App() {
   const [language, setLanguage] = useState<PanelLanguage>("en");
   const [micConsent, setMicConsent] = useState(false);
   const [typed, setTyped] = useState("");
+  const [pendingClick, setPendingClick] = useState<{ targetId: string; label: string; turnId: string } | null>(null);
   const [sentText, setSentText] = useState("");
   const [sessionId] = useState(() => createPrefixedId("disha"));
   const [context, setContext] = useState<PageContext>({
@@ -239,6 +241,8 @@ export function App() {
   const lastCandidateNamesRef = useRef<string[]>([]);
   const lastGreetedSignatureRef = useRef<string>("");
   const inspectRequestedRef = useRef(false);
+  const guidanceRef = useRef<GuidanceState>(createGuidanceState());
+  const lastSnapshotRef = useRef<any>(null);
   const lastTargetIdRef = useRef<string | null>(null);
   const lastAdvanceKeyRef = useRef<string>("");
   const autoAdvanceTimerRef = useRef<number | null>(null);
@@ -339,16 +343,12 @@ export function App() {
       }
       if (message.type === "panel:page-state") {
         setContext((previous) => {
-          const changed = previous.signature && previous.signature !== message.signature;
-          if (changed && autoAdvanceRef.current && lastIntentRef.current) {
-            const key = `${message.signature}|signature`;
-            if (lastAdvanceKeyRef.current !== key) {
-              lastAdvanceKeyRef.current = key;
-              if (autoAdvanceTimerRef.current) window.clearTimeout(autoAdvanceTimerRef.current);
-              autoAdvanceTimerRef.current = window.setTimeout(() => {
-                requestGuidanceRef.current("What is the next step on this page?");
-              }, 900);
-            }
+          const changed = Boolean(previous.signature && previous.signature !== message.signature);
+          const g = guidanceRef.current;
+          if (changed && g.active && g.awaitingUserAction) {
+            console.info("[disha-guidance] page-state change detected; requesting snapshot to verify/advance", { from: previous.signature, to: message.signature });
+            pendingIntentRef.current = "__GUIDANCE_ADVANCE__";
+            setTimeout(() => inspectPage(), 400);
           }
           return {
             ...previous,
@@ -432,6 +432,7 @@ export function App() {
         truncated: snapshot.truncated,
       });
       lastCandidateNamesRef.current = snapshot.candidates.map((c) => String(c.name || "")).filter(Boolean).slice(0, 200);
+      lastSnapshotRef.current = snapshot;
       console.info("[disha-debug] snapshot", {
         url: snapshot.url,
         title: snapshot.title,
@@ -447,17 +448,23 @@ export function App() {
       const pendingIntent = pendingIntentRef.current;
       if (pendingIntent) {
         pendingIntentRef.current = null;
-        console.info("[disha-voice] snapshot received -> running plan", { pendingIntent, signature: snapshot.signature, candidates: snapshot.candidates?.length });
-        void runPlanRef.current?.(pendingIntent, snapshot);
+        if (pendingIntent === "__GUIDANCE_ADVANCE__") {
+          console.info("[disha-guidance] snapshot received for advance/verify");
+          void advanceGuidanceAfterPageChange(snapshot);
+        } else {
+          console.info("[disha-voice] snapshot received -> guidance loop", { pendingIntent, signature: snapshot.signature, candidates: snapshot.candidates?.length });
+          void startGuidanceTask(pendingIntent, snapshot);
+        }
       } else {
         const shouldAsk = inspectRequestedRef.current || lastGreetedSignatureRef.current !== snapshot.signature;
         inspectRequestedRef.current = false;
         if (shouldAsk) {
           lastGreetedSignatureRef.current = snapshot.signature;
           const title = String((snapshot as any)?.title || "").trim();
-          const names = Array.from(new Set(((snapshot as any)?.candidates ?? [])
-            .filter((c: any) => c?.visible && !c?.sensitive && typeof c?.name === "string" && c.name.trim())
-            .map((c: any) => c.name.trim()))).slice(0, 5);
+          const all = (((snapshot as any)?.candidates ?? []) as any[]).filter((c: any) => c?.visible && !c?.sensitive && typeof c?.name === "string" && c.name.trim());
+          const main = all.filter((c: any) => c?.region === "main" || c?.region === "dialog" || ["textbox","combobox","searchbox"].includes(String(c?.role)));
+          const pick = (main.length > 0 ? main : all);
+          const names = Array.from(new Set(pick.map((c: any) => c.name.trim()))).slice(0, 6);
           const where = title ? ` on "${title}"` : " on this page";
           let msg: string;
           if (names.length > 0) {
@@ -838,8 +845,7 @@ export function App() {
       if (plan?.targetId && plan?.notFound !== true) {
         lastTargetIdRef.current = plan.targetId;
         highlightTarget(plan.targetId, say || plan.evidence || "Next step");
-        setNotice(say || "");
-        // Step 6: execute non-sensitive click actions only.
+        // Step 6: execute non-sensitive click actions only after user approval.
         const target = (snapshot as any)?.candidates?.find((c: any) => c?.id === plan.targetId);
         const sensitive = Boolean(target?.sensitive);
         const action = String(plan?.action ?? "").toLowerCase();
@@ -847,28 +853,17 @@ export function App() {
         const shouldClick = !sensitive && (["click", "navigate", "submit"].includes(action) || ((action === "none" || action === "" ) && explicitClickIntent && safeRole));
         console.info("[disha-voice] action decision", { targetId: plan.targetId, action: plan?.action, sensitive, role: target?.role, explicitClickIntent, safeRole, shouldClick });
         if (shouldClick) {
-          const port = portRef.current;
-          if (port && connectedRef.current) {
-            console.info("[disha-voice] sending page_click", { targetId: plan.targetId, turnId });
-            didAutoClick = true;
-            postPanelMessage(port, {
-              type: "panel:bridge",
-              sessionId,
-              requestId: createPrefixedId("req"),
-              request: {
-                method: "page_click",
-                disha_session_id: sessionId,
-                turnId,
-                id: plan.targetId,
-              },
-            });
-          } else {
-            console.warn("[disha-voice] click skipped: no port/connection");
-          }
+          const label = String(target?.name || plan?.evidence || "this button");
+          setPendingClick({ targetId: plan.targetId, label, turnId });
+          setNotice((say || "") + ` (Press "Confirm click" to proceed.)`);
+          console.info("[disha-voice] click pending user approval", { targetId: plan.targetId, label });
         } else {
+          setPendingClick(null);
+          setNotice(say || "");
           console.info("[disha-voice] click not auto-sent (manual Click target available)");
         }
       } else {
+        setPendingClick(null);
         console.info("[disha-voice] no target from plan", { notFound: plan?.notFound, evidence: plan?.evidence });
         // Fallback: if this was actually a general how-to query that slipped through, answer generally.
         const fallbackDecision = classifyIntent(intent, lastCandidateNamesRef.current);
@@ -912,6 +907,58 @@ export function App() {
     setTyped("");
     dispatch({ type: "text" });
     requestGuidanceRef.current(value);
+  };
+
+  const narrateGuidanceStep = async (snapshot: any): Promise<void> => {
+    const g = guidanceRef.current;
+    if (!g.active || g.stepIndex >= g.steps.length) return;
+    const step = g.steps[g.stepIndex];
+    const grounded = groundSubGoal(step.subGoal, snapshot);
+    g.lastGroundedTargetId = grounded?.candidate?.id ?? null;
+    g.awaitingUserAction = Boolean(grounded);
+    g.lastSignature = computePageSignature(snapshot);
+    const instruction = buildInstruction(g, grounded);
+    console.info("[disha-guidance] narrate", { stepIndex: instruction.stepIndex, total: instruction.totalSteps, targetId: instruction.targetElementId, label: instruction.targetLabel, subGoal: step.subGoal });
+    if (instruction.targetElementId) {
+      lastTargetIdRef.current = instruction.targetElementId;
+      highlightTarget(instruction.targetElementId, instruction.targetLabel || "Next step");
+      setPendingClick(null);
+    }
+    setNotice(instruction.instruction);
+    await speakText(instruction.instruction);
+  };
+
+  const startGuidanceTask = async (task: string, snapshot: any): Promise<void> => {
+    const origin = normalizeBackendOrigin(backendOriginInput);
+    dispatch({ type: "think" });
+    try {
+      const res = await fetch(`${origin}/api/page-guidance-plan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: task, language, snapshot: { url: snapshot?.url, title: snapshot?.title, text: snapshot?.text, candidates: snapshot?.candidates?.map((c: any)=>({role:c.role,name:c.name,region:c.region,sensitive:c.sensitive})) } }),
+      });
+      const plan = await res.json().catch(()=>null);
+      console.info("[disha-guidance] plan", { status: res.status, plan });
+      if (!res.ok || !plan) throw new Error("guidance plan failed");
+      if (plan.mode === "general_query") { guidanceRef.current = createGuidanceState(); await requestGeneralAnswer(task); return; }
+      const steps = Array.isArray(plan.steps) && plan.steps.length ? plan.steps : [{ stepId: "step-1", subGoal: task }];
+      guidanceRef.current = { active: true, task, steps, stepIndex: 0, lastSignature: computePageSignature(snapshot), reGroundFailures: 0, awaitingUserAction: false, lastGroundedTargetId: null };
+      await narrateGuidanceStep(snapshot);
+    } catch (err) {
+      console.warn("[disha-guidance] start failed", err);
+      await runPlanRef.current?.(task, snapshot);
+    }
+  };
+
+  const advanceGuidanceAfterPageChange = async (snapshot: any): Promise<void> => {
+    const g = guidanceRef.current;
+    if (!g.active) return;
+    const sig = computePageSignature(snapshot);
+    if (sig === g.lastSignature) return;
+    console.info("[disha-guidance] page changed, advancing", { from: g.stepIndex, total: g.steps.length });
+    g.stepIndex += 1; g.reGroundFailures = 0; g.awaitingUserAction = false;
+    if (g.stepIndex >= g.steps.length) { g.active = false; const msg = "Done. That was the last step."; setNotice(msg); await speakText(msg); return; }
+    await narrateGuidanceStep(snapshot);
   };
 
   async function requestGeneralAnswer(query: string): Promise<void> {
@@ -1026,11 +1073,28 @@ export function App() {
     }
   };
 
+  const confirmPendingClick = (): void => {
+    const pending = pendingClick;
+    const port = portRef.current;
+    if (!pending || !port || !connectedRef.current) return;
+    setPendingClick(null);
+    postPanelMessage(port, {
+      type: "panel:bridge",
+      sessionId,
+      requestId: createPrefixedId("req"),
+      request: { method: "page_click", disha_session_id: sessionId, turnId: pending.turnId, id: pending.targetId },
+    });
+    setNotice(`Clicked: ${pending.label}`);
+  };
+
   const reset = (): void => {
     currentTurnRef.current = null;
     inspectStartedAtRef.current = null;
     lastAgentSpeechAtRef.current = null;
     pendingIntentRef.current = null;
+    inspectRequestedRef.current = false;
+    setPendingClick(null);
+    guidanceRef.current = createGuidanceState();
     lastTargetIdRef.current = null;
     lastAdvanceKeyRef.current = "";
     if (autoAdvanceTimerRef.current) {
@@ -1141,6 +1205,11 @@ export function App() {
               <span className="material-symbols-outlined" aria-hidden="true">travel_explore</span>
               Inspect page
             </button>
+            {pendingClick ? (
+              <button type="button" className="btn btn-primary" onClick={confirmPendingClick}>
+                Confirm click
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn btn-secondary"
@@ -1429,5 +1498,6 @@ export function App() {
     </main>
   );
 }
+
 
 

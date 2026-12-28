@@ -140,6 +140,7 @@ function toCandidate(view: ElementView, pinned = false): ElementCandidate & { __
     bbox: roundBbox(view.bbox),
     interactive: view.interactive,
     sensitive: view.sensitive,
+    ...(view.region ? { region: view.region } : {}),
   };
   if (pinned) candidate.__pinned = true;
   return candidate;
@@ -173,14 +174,45 @@ export function buildSnapshotFromElements(
 
   const cap = limits.maxCandidates;
   const pinnedKept = pinned.slice(0, cap);
-  const restCap = Math.max(0, cap - pinnedKept.length);
-  const restKept = rest.slice(0, restCap);
-  const dropped = rest.slice(restCap);
+  // Balanced whole-page coverage: nav + main + dialog + footer/aside/other.
+  const buckets: Record<string, ElementView[]> = { dialog: [], main: [], nav: [], aside: [], footer: [], other: [] };
+  for (const v of rest) (buckets[v.region ?? "other"] ?? buckets.other).push(v);
+  const order = ["main", "nav", "dialog", "other", "aside", "footer"] as const;
+  const picked: ElementView[] = [];
+  const seen = new Set<ElementView>();
+  // Round-robin so we don't lose side nav or main content.
+  let progress = true;
+  while (picked.length < (cap - pinnedKept.length) && progress) {
+    progress = false;
+    for (const key of order) {
+      const arr = buckets[key];
+      const next = arr.shift();
+      if (!next) continue;
+      if (seen.has(next)) continue;
+      picked.push(next);
+      seen.add(next);
+      progress = true;
+      if (picked.length >= (cap - pinnedKept.length)) break;
+    }
+  }
+  const restKept = picked;
+  const dropped = rest.filter((v) => !new Set([...pinnedKept, ...restKept]).has(v));
   if (dropped.length > 0) {
     console.debug("[disha-snapshot] candidates dropped by cap", { dropped: dropped.length, labels: dropped.slice(0, 10).map((v) => v.name) });
   }
 
   const candidates = [...pinnedKept.map((v) => toCandidate(v, true)), ...restKept.map((v) => toCandidate(v, false))];
+
+  // Compact whole-page summary (helps planner understand page motive).
+  const headings = visible.filter((v) => v.role === "heading").slice(0, 8).map((v) => redactCandidateName(v.name, v.role)).filter(Boolean);
+  const navItems = visible.filter((v) => v.region === "nav" && v.interactive).slice(0, 10).map((v) => redactCandidateName(v.name, v.role)).filter(Boolean);
+  const mainItems = visible.filter((v) => (v.region === "main" || v.region === "dialog") && v.interactive).slice(0, 12).map((v) => redactCandidateName(v.name, v.role)).filter(Boolean);
+  const summary = [
+    headings.length ? `Headings: ${headings.join(" | ")}` : "",
+    navItems.length ? `Nav: ${navItems.join(" | ")}` : "",
+    mainItems.length ? `Main: ${mainItems.join(" | ")}` : "",
+  ].filter(Boolean).join("\n");
+  const text = redactText([summary, source.text].filter(Boolean).join("\n\n").slice(0, limits.maxTextChars));
 
   const snapshot: Snapshot & { candidates: Array<ElementCandidate & { __pinned?: boolean }> } = {
     url: source.url.slice(0, limits.maxUrlChars),
@@ -188,9 +220,9 @@ export function buildSnapshotFromElements(
     ts: source.ts ?? Date.now(),
     signature: computeSnapshotSignature(elements, source.url),
     candidates,
-    text: redactText(source.text.slice(0, limits.maxTextChars)),
+    text,
     truncated:
-      ranked.length > cap || source.text.length > limits.maxTextChars,
+      ranked.length > cap || source.text.length > limits.maxTextChars || Boolean(summary),
   };
 
   while (

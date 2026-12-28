@@ -73,6 +73,21 @@ export const FLOW_CARDS: FlowCard[] = [
     approvedAt: "2026-12-28T00:00:00.000Z",
   },
   {
+    id: "sarvam-indus-api-key",
+    portal: "indus.sarvam.ai",
+    goal: "Create or manage an API key in Sarvam Indus dashboard",
+    languageHints: ["en","hi"],
+    steps: [
+      { intent: "Open API keys / key management section", match: { nameIncludes: ["API Keys","Key Management","API key"] }, selectorHints: [], sensitive: false, say: { "hi-IN": "API Keys ya Key Management section kholo.", "en-IN": "Open the API Keys / Key Management section." } },
+      { intent: "Click create new API key button", match: { nameIncludes: ["Create API key","Create key","New API key","Create"], role: "button" }, selectorHints: [], sensitive: false, say: { "hi-IN": "Create API key button par click kariye.", "en-IN": "Click the Create API key button." } },
+      { intent: "Enter key name then create", match: { nameIncludes: ["Name","Key name","Create","Generate"] }, selectorHints: [], sensitive: false, say: { "hi-IN": "API key ka naam bhariye, phir Create/Generate par click kariye.", "en-IN": "Enter a name for the API key, then click Create/Generate." } }
+    ],
+    sourceUrls: ["https://indus.sarvam.ai/key-management"],
+    crawledAt: "2026-12-28T00:00:00.000Z",
+    approvedBy: "disha-team",
+    approvedAt: "2026-12-28T00:00:00.000Z"
+  },
+  {
     id: "generic-gov-status",
     portal: "generic government portal",
     goal: "Find status/check/download actions on a government portal",

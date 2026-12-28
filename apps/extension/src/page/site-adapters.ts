@@ -6,6 +6,8 @@ export interface SiteAdapter {
 
 export const SITE_ADAPTERS: SiteAdapter[] = [
   { match: /uidai\.gov\.in|myaadhaar\.uidai\.gov\.in|tathya\.uidai\.gov\.in/i, name: "UIDAI Aadhaar", knownFlows: ["download-eaadhaar", "check-aadhaar-status", "update-address", "verify-aadhaar", "login"] },
+  { match: /indus\.sarvam\.ai/i, name: "Sarvam Indus Dashboard", knownFlows: ["create-api-key", "manage-api-keys", "copy-api-key", "billing", "login"] },
+  { match: /sarvam\.ai/i, name: "Sarvam", knownFlows: ["create-api-key", "get-api-key", "docs", "login"] },
   { match: /sarathi\.parivahan\.gov\.in/i, name: "Sarathi Parivahan", knownFlows: ["learner-license", "dl-renewal", "appointment-booking"] },
   { match: /parivahan\.gov\.in/i, name: "Parivahan", knownFlows: ["vehicle-services", "dl-services"] },
   { match: /passportindia\.gov\.in/i, name: "Passport Seva", knownFlows: ["apply-passport", "appointment-booking", "track-status"] },
@@ -25,6 +27,8 @@ export function matchSiteAdapter(url: string): SiteAdapter | null {
 export function detectFlow(rawQuery: string | null | undefined, url: string, knownFlows: string[]): string | null {
   const hay = `${norm(rawQuery ?? "")} ${norm(url)}`;
   const rules: Array<{ flow: string; keys: string[] }> = [
+    { flow: "create-api-key", keys: ["create api key", "generate api key", "new api key", "add api key", "api key"] },
+    { flow: "manage-api-keys", keys: ["manage api key", "api keys", "key management"] },
     { flow: "download-eaadhaar", keys: ["download aadhaar", "eaadhaar", "e aadhaar", "download e aadhaar"] },
     { flow: "check-aadhaar-status", keys: ["status", "check status", "aadhaar status"] },
     { flow: "update-address", keys: ["update address", "address update"] },
@@ -40,6 +44,7 @@ export function detectFlow(rawQuery: string | null | undefined, url: string, kno
     if (r.keys.some((k) => hay.includes(k))) return r.flow;
   }
   // URL/path hints
+  if (knownFlows.includes("create-api-key") && /key-management|api-keys?/i.test(url)) return "create-api-key";
   if (knownFlows.includes("download-eaadhaar") && /download|eaadhaar/i.test(url)) return "download-eaadhaar";
   if (knownFlows.includes("login") && /login|signin/i.test(url)) return "login";
   return null;
@@ -48,6 +53,7 @@ export function detectFlow(rawQuery: string | null | undefined, url: string, kno
 export function classifyActionTag(rawQuery: string | null | undefined, knownFlows: string[] = []): string | null {
   const q = norm(rawQuery ?? "");
   if (!q) return null;
+  if (knownFlows.includes("create-api-key") && /(create|generate|add|make).*(api key|key)/.test(q)) return "create-api-key";
   if (knownFlows.includes("download-eaadhaar") && /(download).*(aadhaar|eaadhaar)/.test(q)) return "download-eaadhaar";
   if (knownFlows.includes("login") && /\b(login|sign in)\b/.test(q)) return "login";
   if (/\b(check|track).*(status)\b/.test(q)) return "check-status";
