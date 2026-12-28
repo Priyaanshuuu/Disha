@@ -119,6 +119,7 @@ export function createSensitiveFieldRefusalPlan(turnId: string): PlanResult {
 export function buildPlanIntent(input: PagePlanApiRequest): string {
   return [
     input.hint?.trim(),
+    input.userIntent?.rawQuery?.trim() ?? undefined,
     input.flowCard?.id.trim(),
     input.flowCard?.goal.trim(),
     input.language.trim(),

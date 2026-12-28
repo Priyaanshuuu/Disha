@@ -258,6 +258,20 @@ function rectOf(element: Element): Bbox {
   return [rect.x, rect.y, rect.width, rect.height];
 }
 
+function detectRegion(element: Element): ElementView["region"] {
+  const dialog = element.closest("dialog,[role='dialog'],[aria-modal='true']");
+  if (dialog) return "dialog";
+  const main = element.closest("main,[role='main']");
+  if (main) return "main";
+  const nav = element.closest("nav,[role='navigation']");
+  if (nav) return "nav";
+  const aside = element.closest("aside,[role='complementary']");
+  if (aside) return "aside";
+  const footer = element.closest("footer,[role='contentinfo']");
+  if (footer) return "footer";
+  return "other";
+}
+
 function createView(
   element: Element,
   root: SearchRoot,
@@ -293,6 +307,7 @@ function createView(
     interactive: isInteractive(element, role),
     sensitive,
     order: state.order,
+    region: detectRegion(element),
   };
   state.order += 1;
   return view;
@@ -313,13 +328,15 @@ function frameViews(
 
   const rect = rectOf(iframe);
   const selector = cssPath(iframe);
+  // Cross-origin/unavailable iframe content cannot be read from parent. Mark clearly;
+  // do not treat placeholder as actionable page content.
   views.push({
     key: selector,
     tag: "iframe",
     role: "frame",
     name: childDocument
       ? "Same-origin frame (inspected)"
-      : "Cross-origin or unavailable frame (cannot inspect)",
+      : "Cross-origin frame (not inspectable from parent)",
     selector,
     frame: framePath,
     visible: rect[2] > 0 && rect[3] > 0,
@@ -357,10 +374,20 @@ function walk(
       }
     }
 
-    const shadowRoot = (element as Element & { shadowRoot?: ShadowRoot | null })
-      .shadowRoot;
+    const shadowRoot = (element as Element & { shadowRoot?: ShadowRoot | null }).shadowRoot;
     if (shadowRoot) {
       walk(shadowRoot, shadowRoot, framePath, state, views);
+    } else {
+      // Closed shadow roots: try chrome.dom.openOrClosedShadowRoot (guarded).
+      try {
+        const chromeDom = (globalThis as any).chrome?.dom;
+        if (chromeDom && typeof chromeDom.openOrClosedShadowRoot === "function") {
+          const closed = chromeDom.openOrClosedShadowRoot(element);
+          if (closed) walk(closed, closed, framePath, state, views);
+        }
+      } catch {
+        // ignore - not available / not a shadow host
+      }
     }
 
     if (element.tagName.toLowerCase() === "iframe") {
@@ -401,10 +428,17 @@ function collectTextFromNode(
     return;
   }
 
-  const shadowRoot = (element as Element & { shadowRoot?: ShadowRoot | null })
-    .shadowRoot;
+  const shadowRoot = (element as Element & { shadowRoot?: ShadowRoot | null }).shadowRoot;
   if (shadowRoot) {
     collectTextFromNode(shadowRoot, shadowRoot, parts);
+  } else {
+    try {
+      const chromeDom = (globalThis as any).chrome?.dom;
+      if (chromeDom && typeof chromeDom.openOrClosedShadowRoot === "function") {
+        const closed = chromeDom.openOrClosedShadowRoot(element);
+        if (closed) collectTextFromNode(closed, closed, parts);
+      }
+    } catch {}
   }
 
   for (const child of Array.from(element.childNodes)) {

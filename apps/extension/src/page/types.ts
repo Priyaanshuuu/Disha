@@ -17,6 +17,7 @@ export interface ElementView {
   interactive: boolean;
   sensitive: boolean;
   order: number;
+  region?: "main" | "nav" | "footer" | "aside" | "dialog" | "other";
 }
 
 export interface Viewport {

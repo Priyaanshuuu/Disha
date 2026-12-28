@@ -44,8 +44,32 @@ export function startContent(
   ): Promise<BridgeResponse> => {
     switch (request.method) {
       case "page_snapshot": {
+        const hint = request.hint ?? request.reason;
+        // Priority 6: if a hint is provided, wait briefly for a matching element to appear (late render).
+        if (hint) {
+          const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9\u0900-\u09ff\s]/g, " ").replace(/\s+/g, " ").trim();
+          const needle = norm(hint);
+          if (needle.length >= 2) {
+            const hasMatch = () => {
+              const els = Array.from(pageDocument.querySelectorAll("button,a,[role],input,select,textarea,label"));
+              return els.some((el) => {
+                const text = norm((el.textContent || (el as HTMLElement).innerText || "").slice(0, 120));
+                return text && (text === needle || text.includes(needle) || needle.includes(text));
+              });
+            };
+            if (!hasMatch()) {
+              await new Promise<void>((resolve) => {
+                let done = false;
+                const finish = () => { if (done) return; done = true; obs.disconnect(); clearTimeout(t); resolve(); };
+                const obs = new MutationObserver(() => { if (hasMatch()) finish(); });
+                obs.observe(pageDocument.documentElement || pageDocument, { childList: true, subtree: true, characterData: true });
+                const t = setTimeout(finish, 1500);
+              });
+            }
+          }
+        }
         const snapshot = createPageSnapshot(pageDocument, {
-          hint: request.hint ?? request.reason,
+          hint,
         });
         return {
           ok: true,

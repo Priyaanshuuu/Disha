@@ -35,3 +35,9 @@
 - Realtime Sarvam WS STT/TTS is not the default path yet (protocol/streaming tuning needed). REST STT/TTS is the stable demo path.
 - Works best on known/simple/public flows; not guaranteed on complex logged-in apps (e.g. Gmail).
 - Disha will not auto-fill/read secrets or submit sensitive flows.
+
+## Planner payload (new optional fields)
+-  + '' + userIntent + '' + : { rawQuery, actionTag? } - explicit user command.
+-  + '' + site + '' + : { name, match, knownFlows? } - matched site adapter (small registry).
+-  + '' + low + '' + : detected flow or null.
+- Sensitive fields remain redacted; values are not included in snapshots/logs.

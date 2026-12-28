@@ -65,6 +65,22 @@ export const PagePlanRequestSchema = z
     language: z.string().min(1),
     snapshot: SnapshotSchema,
     flowCard: FlowCardSchema.optional(),
+    userIntent: z
+      .object({
+        rawQuery: z.string().min(1).nullable(),
+        actionTag: z.string().min(1).nullable().optional(),
+      })
+      .strict()
+      .optional(),
+    site: z
+      .object({
+        name: z.string().min(1),
+        match: z.string().min(1),
+        knownFlows: z.array(z.string().min(1)).optional(),
+      })
+      .strict()
+      .optional(),
+    flow: z.string().min(1).nullable().optional(),
   })
   .strict();
 

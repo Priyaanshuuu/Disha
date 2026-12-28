@@ -6,10 +6,13 @@ import {
 import { SENSITIVE_FIELD_NAME, redactCandidateName, redactText } from "./redaction";
 import type { Bbox, ElementView, SnapshotSource } from "./types";
 
-const MAX_CANDIDATES = 50;
-const MAX_TEXT_CHARS = 1_400;
-const MAX_URL_CHARS = 2_048;
-const MAX_TITLE_CHARS = 300;
+// Configurable caps (tune per site without editing logic).
+export const SNAPSHOT_LIMITS = {
+  maxCandidates: 80,
+  maxTextChars: 1_400,
+  maxUrlChars: 2_048,
+  maxTitleChars: 300,
+} as const;
 
 function byteLength(value: string): number {
   return new TextEncoder().encode(value).length;
@@ -56,6 +59,21 @@ function hintTerms(hint: string | undefined): string[] {
     .filter((term) => term.length > 2);
 }
 
+function norm(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9\u0900-\u09ff\s]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function isHintPinned(view: ElementView, source: SnapshotSource): boolean {
+  const hint = norm(source.hint ?? "");
+  if (!hint) return false;
+  const name = norm(redactCandidateName(view.name, view.role));
+  if (!name) return false;
+  if (name === hint) return true;
+  if (hint.length >= 3 && (name.includes(hint) || hint.includes(name))) return true;
+  const terms = hintTerms(source.hint);
+  return terms.length > 0 && terms.every((t) => name.includes(t));
+}
+
 function rank(view: ElementView, source: SnapshotSource): number {
   const terms = hintTerms(source.hint);
   const name = redactCandidateName(view.name, view.role).toLowerCase();
@@ -71,6 +89,12 @@ function rank(view: ElementView, source: SnapshotSource): number {
   if (terms.some((term) => name.includes(term))) {
     score += 30;
   }
+  // Prefer main content / forms over nav/sidebar chrome.
+  if (view.region === "main") score += 18;
+  if (view.region === "dialog") score += 16;
+  if (view.region === "nav" || view.region === "aside" || view.region === "footer") score -= 10;
+  // Slight boost for form-like controls (helps central forms).
+  if (["textbox", "combobox", "button", "searchbox", "checkbox", "radio"].includes(view.role) && view.region !== "nav") score += 4;
   if (view.sensitive) {
     score -= 5;
   }
@@ -101,9 +125,9 @@ export function computeSnapshotSignature(
   return fnv1a32([url, ...basis].join("\n"));
 }
 
-function toCandidate(view: ElementView): ElementCandidate {
+function toCandidate(view: ElementView, pinned = false): ElementCandidate & { __pinned?: boolean } {
   const id = view.key.slice(0, 240) || "css-unknown";
-  return {
+  const candidate: ElementCandidate & { __pinned?: boolean } = {
     id,
     role: view.role.slice(0, 32) || "generic",
     name: view.sensitive
@@ -117,6 +141,8 @@ function toCandidate(view: ElementView): ElementCandidate {
     interactive: view.interactive,
     sensitive: view.sensitive,
   };
+  if (pinned) candidate.__pinned = true;
+  return candidate;
 }
 
 /**
@@ -127,30 +153,58 @@ export function buildSnapshotFromElements(
   elements: ElementView[],
   source: SnapshotSource,
 ): Snapshot {
-  const ranked = elements
-    .filter((element) => element.visible)
-    .slice()
-    .sort((a, b) => {
-      const difference = rank(b, source) - rank(a, source);
-      return difference === 0 ? a.order - b.order : difference;
-    });
+  const limits = SNAPSHOT_LIMITS;
+  const visible = elements.filter((element) => element.visible).slice();
+  const ranked = visible.sort((a, b) => {
+    const difference = rank(b, source) - rank(a, source);
+    return difference === 0 ? a.order - b.order : difference;
+  });
 
-  const snapshot: Snapshot = {
-    url: source.url.slice(0, MAX_URL_CHARS),
-    title: redactText(source.title).slice(0, MAX_TITLE_CHARS),
+  // Force-include hint-matched candidates (never dropped by cap/trim).
+  const pinned: ElementView[] = [];
+  const rest: ElementView[] = [];
+  for (const v of ranked) {
+    if (isHintPinned(v, source)) pinned.push(v);
+    else rest.push(v);
+  }
+  if (pinned.length > 0) {
+    console.debug("[disha-snapshot] pinned hint candidates", { hint: source.hint, count: pinned.length, names: pinned.map((v) => v.name).slice(0, 10) });
+  }
+
+  const cap = limits.maxCandidates;
+  const pinnedKept = pinned.slice(0, cap);
+  const restCap = Math.max(0, cap - pinnedKept.length);
+  const restKept = rest.slice(0, restCap);
+  const dropped = rest.slice(restCap);
+  if (dropped.length > 0) {
+    console.debug("[disha-snapshot] candidates dropped by cap", { dropped: dropped.length, labels: dropped.slice(0, 10).map((v) => v.name) });
+  }
+
+  const candidates = [...pinnedKept.map((v) => toCandidate(v, true)), ...restKept.map((v) => toCandidate(v, false))];
+
+  const snapshot: Snapshot & { candidates: Array<ElementCandidate & { __pinned?: boolean }> } = {
+    url: source.url.slice(0, limits.maxUrlChars),
+    title: redactText(source.title).slice(0, limits.maxTitleChars),
     ts: source.ts ?? Date.now(),
     signature: computeSnapshotSignature(elements, source.url),
-    candidates: ranked.slice(0, MAX_CANDIDATES).map(toCandidate),
-    text: redactText(source.text.slice(0, MAX_TEXT_CHARS)),
+    candidates,
+    text: redactText(source.text.slice(0, limits.maxTextChars)),
     truncated:
-      ranked.length > MAX_CANDIDATES || source.text.length > MAX_TEXT_CHARS,
+      ranked.length > cap || source.text.length > limits.maxTextChars,
   };
 
   while (
     byteLength(JSON.stringify(snapshot)) > MAX_SNAPSHOT_BYTES &&
     snapshot.candidates.length > 1
   ) {
-    snapshot.candidates.pop();
+    // Trim low-ranked (non-pinned) candidates first; never trim pinned.
+    let idx = -1;
+    for (let i = snapshot.candidates.length - 1; i >= 0; i--) {
+      if (!snapshot.candidates[i].__pinned) { idx = i; break; }
+    }
+    if (idx < 0) break; // only pinned remain
+    const removed = snapshot.candidates.splice(idx, 1)[0];
+    console.debug("[disha-snapshot] candidate trimmed by byte budget", { label: removed?.name, id: removed?.id });
     snapshot.truncated = true;
   }
 
@@ -171,5 +225,10 @@ export function buildSnapshotFromElements(
     snapshot.truncated = true;
   }
 
+  // strip internal marker
+  snapshot.candidates = snapshot.candidates.map((c: any) => {
+    const { __pinned, ...rest } = c;
+    return rest as ElementCandidate;
+  });
   return snapshot;
 }

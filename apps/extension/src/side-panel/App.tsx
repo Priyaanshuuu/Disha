@@ -5,6 +5,8 @@
   type TraceStage,
   type TurnTraceEvent,
 } from "@disha/shared";
+import { classifyActionTag, detectFlow, matchSiteAdapter } from "../page/site-adapters";
+import { classifyIntent, looksLikeHowTo } from "../shell/intent-router";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { RealtimeSttClient } from "../voice/stt-realtime";
 import { RealtimeTtsClient } from "../voice/tts-realtime";
@@ -234,6 +236,9 @@ export function App() {
   const realtimeSttRef = useRef<RealtimeSttClient | null>(null);
   const realtimeTtsRef = useRef<RealtimeTtsClient | null>(null);
   const lastIntentRef = useRef<string>("");
+  const lastCandidateNamesRef = useRef<string[]>([]);
+  const lastGreetedSignatureRef = useRef<string>("");
+  const inspectRequestedRef = useRef(false);
   const lastTargetIdRef = useRef<string | null>(null);
   const lastAdvanceKeyRef = useRef<string>("");
   const autoAdvanceTimerRef = useRef<number | null>(null);
@@ -426,6 +431,7 @@ export function App() {
         bytes: snapshotBytes,
         truncated: snapshot.truncated,
       });
+      lastCandidateNamesRef.current = snapshot.candidates.map((c) => String(c.name || "")).filter(Boolean).slice(0, 200);
       console.info("[disha-debug] snapshot", {
         url: snapshot.url,
         title: snapshot.title,
@@ -444,8 +450,29 @@ export function App() {
         console.info("[disha-voice] snapshot received -> running plan", { pendingIntent, signature: snapshot.signature, candidates: snapshot.candidates?.length });
         void runPlanRef.current?.(pendingIntent, snapshot);
       } else {
-        dispatch({ type: "speak" });
-        transitionTurn({ type: "target-shown" }, "target-verified");
+        const shouldAsk = inspectRequestedRef.current || lastGreetedSignatureRef.current !== snapshot.signature;
+        inspectRequestedRef.current = false;
+        if (shouldAsk) {
+          lastGreetedSignatureRef.current = snapshot.signature;
+          const title = String((snapshot as any)?.title || "").trim();
+          const names = Array.from(new Set(((snapshot as any)?.candidates ?? [])
+            .filter((c: any) => c?.visible && !c?.sensitive && typeof c?.name === "string" && c.name.trim())
+            .map((c: any) => c.name.trim()))).slice(0, 5);
+          const where = title ? ` on "${title}"` : " on this page";
+          let msg: string;
+          if (names.length > 0) {
+            msg = `I can see this page${where}. Main options I can help with: ${names.join(", ")}. How can I help you?`;
+          } else {
+            msg = `I opened this page${where}, but I can't see clear options I can help with right now. Please tell me what you need, or try scrolling and clicking Inspect page again.`;
+          }
+          console.info("[disha-voice] page greeting", { signature: (snapshot as any)?.signature, names });
+          setNotice(msg);
+          void speakText(msg);
+          dispatch({ type: "text" });
+        } else {
+          dispatch({ type: "speak" });
+          transitionTurn({ type: "target-shown" }, "target-verified");
+        }
       }
     };
 
@@ -686,10 +713,17 @@ export function App() {
     });
   };
 
-  const inspectPage = (): void => {
+  const inspectPage = (opts?: { manual?: boolean }): void => {
     const port = portRef.current;
     if (!connectedRef.current || !port) {
       return;
+    }
+    const manual = opts?.manual === true;
+    if (manual) {
+      inspectRequestedRef.current = true;
+      pendingIntentRef.current = null; // manual inspect should ask how to help
+    } else if (!pendingIntentRef.current) {
+      inspectRequestedRef.current = true;
     }
     const turnId = nextClientTurnId();
     const request = PageSnapshotRequestSchema.parse({
@@ -778,6 +812,9 @@ export function App() {
     dispatch({ type: "think" });
     console.info("[disha-voice] planning", { intent, turnId, snapshotSignature: (snapshot as any)?.signature, candidates: (snapshot as any)?.candidates?.length });
     try {
+      const siteAdapter = matchSiteAdapter(String((snapshot as any)?.url ?? context.url ?? ""));
+      const actionTag = classifyActionTag(intent, siteAdapter?.knownFlows ?? []);
+      const flow = siteAdapter ? detectFlow(intent, String((snapshot as any)?.url ?? context.url ?? ""), siteAdapter.knownFlows) : null;
       const res = await fetch(`${origin}/api/page-plan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -788,6 +825,9 @@ export function App() {
           language,
           hint: intent,
           snapshot,
+          userIntent: { rawQuery: intent || null, actionTag },
+          ...(siteAdapter ? { site: { name: siteAdapter.name, match: String(siteAdapter.match), knownFlows: siteAdapter.knownFlows } } : {}),
+          ...(flow ? { flow } : {}),
         }),
       });
       const plan = await res.json() as any;
@@ -830,7 +870,18 @@ export function App() {
         }
       } else {
         console.info("[disha-voice] no target from plan", { notFound: plan?.notFound, evidence: plan?.evidence });
-        setNotice(say || "I could not find that option on this page.");
+        // Fallback: if this was actually a general how-to query that slipped through, answer generally.
+        const fallbackDecision = classifyIntent(intent, lastCandidateNamesRef.current);
+        if (plan?.notFound && looksLikeHowTo(intent) && fallbackDecision.mode === "general_query") {
+          console.info("[disha-intent] reroute not-found page_task -> general_query", { intent });
+          setNotice("This sounds like a general question. Let me answer it.");
+          await requestGeneralAnswer(intent);
+          return;
+        }
+        const extra = looksLikeHowTo(intent)
+          ? " If you want, ask me for general steps and I can explain."
+          : "";
+        setNotice((say || "I could not find that option on this page.") + extra);
       }
       emitTrace("reasoner", plan?.notFound ? "failure" : "success", plan?.notFound ? "not-found" : "found", {
         turnId,
@@ -863,11 +914,42 @@ export function App() {
     requestGuidanceRef.current(value);
   };
 
+  async function requestGeneralAnswer(query: string): Promise<void> {
+    const origin = normalizeBackendOrigin(backendOriginInput);
+    const turnId = createPrefixedId("turn");
+    currentTurnRef.current = turnId;
+    dispatch({ type: "think" });
+    console.info("[disha-intent] route", { mode: "general_query", query });
+    try {
+      const res = await fetch(`${origin}/api/general-answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, language }),
+      });
+      const data = await res.json().catch(() => ({} as any)) as any;
+      const answer = String(data?.answer ?? "").trim();
+      if (!res.ok || !answer) throw new Error(String(data?.error ?? "General answer failed"));
+      setNotice(answer);
+      await speakText(answer);
+      dispatch({ type: "text" });
+    } catch (err) {
+      console.warn("[disha-general] failed", err);
+      setNotice("I couldn't answer that right now. Please try again.");
+      dispatch({ type: "error" });
+    }
+  }
+
   const requestGuidance = (intent: string): void => {
     const clean = intent.trim();
     if (!clean) return;
-    console.info("[disha-voice] requestGuidance", { intent: clean });
+    const decision = classifyIntent(clean, lastCandidateNamesRef.current);
+    console.info("[disha-intent] classify", { query: clean, ...decision });
     lastIntentRef.current = clean;
+    if (decision.mode === "general_query") {
+      pendingIntentRef.current = null;
+      void requestGeneralAnswer(clean);
+      return;
+    }
     pendingIntentRef.current = clean;
     inspectPage();
   };
@@ -1055,7 +1137,7 @@ export function App() {
           </div>
 
           <div className="btn-row">
-            <button type="button" className="btn btn-primary" onClick={inspectPage}>
+            <button type="button" className="btn btn-primary" onClick={() => inspectPage({ manual: true })}>
               <span className="material-symbols-outlined" aria-hidden="true">travel_explore</span>
               Inspect page
             </button>
@@ -1164,9 +1246,9 @@ export function App() {
           </div>
           <div className="chips" style={{ marginTop: 10 }}>
             {[
-              "Check application status",
-              "Download Aadhaar",
+              "What can I do on this page?",
               "Where do I click next?",
+              "Check application status",
             ].map((suggestion) => (
               <button
                 key={suggestion}
@@ -1347,4 +1429,5 @@ export function App() {
     </main>
   );
 }
+
 

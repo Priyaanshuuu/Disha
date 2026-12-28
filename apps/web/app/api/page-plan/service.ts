@@ -45,7 +45,8 @@ export async function planPage(
   config: ReasonerConfig | null,
   options: PlanPageOptions = {},
 ): Promise<PlanPageResult> {
-  const safety = classifySafetyRequest(input.hint ?? "");
+  const intentHint = input.hint ?? input.userIntent?.rawQuery ?? "";
+  const safety = classifySafetyRequest(intentHint);
   if (safety.action === "refuse") {
     return {
       plan: createSafetyRefusalPlan(input.turnId, safety),
@@ -57,10 +58,12 @@ export async function planPage(
   // Knowledge grounding (Step 11): attach a matching approved flow card when missing.
   const knowledge = input.flowCard
     ? null
-    : findFlowCard({ url: input.snapshot.url, title: input.snapshot.title, hint: input.hint });
-  const resolvedInput: PagePlanApiRequest = knowledge
-    ? { ...input, flowCard: knowledge.flowCard }
-    : input;
+    : findFlowCard({ url: input.snapshot.url, title: input.snapshot.title, hint: intentHint });
+  const resolvedInput: PagePlanApiRequest = {
+    ...input,
+    ...(intentHint && !input.hint ? { hint: intentHint } : {}),
+    ...(knowledge ? { flowCard: knowledge.flowCard } : {}),
+  };
   if (knowledge) {
     console.info("[disha-knowledge] flowCard selected", {
       turnId: input.turnId,
@@ -109,11 +112,15 @@ export async function planPage(
   }
 
   if (modelPlan.notFound === true) {
+    // Preserve model's clarifying/guidance message (it may ask what the user wants).
+    const plan = PlanResultSchema.parse({
+      ...modelPlan,
+      targetId: undefined,
+      notFound: true,
+      evidence: normalizeEvidence(modelPlan.evidence),
+    });
     return {
-      plan: createNotFoundPlan(
-        resolvedInput.turnId,
-        "no live candidate matched the request",
-      ),
+      plan,
       reason: "not-found",
       cacheHit: false,
     };
