@@ -476,19 +476,8 @@ export function App() {
         inspectRequestedRef.current = false;
         if (shouldAsk) {
           lastGreetedSignatureRef.current = snapshot.signature;
-          const title = String((snapshot as any)?.title || "").trim();
-          const all = (((snapshot as any)?.candidates ?? []) as any[]).filter((c: any) => c?.visible && !c?.sensitive && typeof c?.name === "string" && c.name.trim());
-          const main = all.filter((c: any) => c?.region === "main" || c?.region === "dialog" || ["textbox","combobox","searchbox"].includes(String(c?.role)));
-          const pick = (main.length > 0 ? main : all);
-          const names = Array.from(new Set(pick.map((c: any) => c.name.trim()))).slice(0, 6);
-          const where = title ? ` on "${title}"` : " on this page";
-          let msg: string;
-          if (names.length > 0) {
-            msg = `I can see this page${where}. Main options I can help with: ${names.join(", ")}. How can I help you?`;
-          } else {
-            msg = `I opened this page${where}, but I can't see clear options I can help with right now. Please tell me what you need, or try scrolling and clicking Inspect page again.`;
-          }
-          console.info("[disha-voice] page greeting", { signature: (snapshot as any)?.signature, names });
+          const msg = buildPageIntro(snapshot as any, language);
+          console.info("[disha-voice] page greeting", { signature: (snapshot as any)?.signature, title: (snapshot as any)?.title, url: (snapshot as any)?.url });
           setNotice(msg);
           void speakText(msg);
           dispatch({ type: "text" });
@@ -761,6 +750,40 @@ export function App() {
       setCallNotice("The call did not end cleanly. Reopen the panel to reset.");
       dispatch({ type: "error" });
     });
+  };
+
+  const buildPageIntro = (snapshot: any, lang: string): string => {
+    const title = String(snapshot?.title || "").trim();
+    const url = String(snapshot?.url || "").trim();
+    let host = "";
+    try { host = new URL(url).hostname.replace(/^www\./, ""); } catch { host = ""; }
+    const text = String(snapshot?.text || "").toLowerCase();
+    const candidates = Array.isArray(snapshot?.candidates) ? snapshot.candidates : [];
+    const hasForm = candidates.some((c: any) => ["textbox","searchbox","combobox","spinbutton","checkbox","radio"].includes(String(c?.role||"").toLowerCase()));
+    const hasNav = candidates.some((c: any) => c?.region === "nav");
+    const hasLogin = /login|sign in|sign up|password|otp|continue with/.test(text);
+    const hasDashboard = /dashboard|overview|usage|credits|api key|billing|account/.test(text);
+    const hasRepo = /repository|repositories|pull requests|issues|commits|github/.test(text + " " + url.toLowerCase());
+    const hasSearch = /search|find|look up/.test(text) || candidates.some((c: any) => String(c?.role||"").toLowerCase()==="searchbox");
+    const hasPricing = /pricing|plans|subscribe|buy|payment/.test(text);
+    const place = title ? title : (host || "this page");
+    const isHi = (lang || "").toLowerCase().startsWith("hi");
+    const isBn = (lang || "").toLowerCase().startsWith("bn");
+
+    const offers: string[] = [];
+    if (hasRepo) offers.push(isHi ? "repositories/profile explore karna" : isBn ? "repository/profile dekha" : "explore repositories/profile");
+    if (hasDashboard) offers.push(isHi ? "dashboard sections aur settings check karna" : isBn ? "dashboard section/settings dekha" : "check dashboard sections and settings");
+    if (hasForm) offers.push(isHi ? "form/fields fill karne mein guide karna" : isBn ? "form/field bhorte guide kora" : "guide you through the form fields");
+    if (hasSearch) offers.push(isHi ? "search/find karna" : isBn ? "search/khuje ber kora" : "find or search things");
+    if (hasLogin) offers.push(isHi ? "login/signup steps samjhana" : isBn ? "login/signup step bujhiye deoa" : "walk through login/signup steps");
+    if (hasPricing) offers.push(isHi ? "plans/pricing samajhna" : isBn ? "plan/pricing bojha" : "understand plans/pricing");
+    if (hasNav && offers.length < 2) offers.push(isHi ? "page ke sections me navigate karna" : isBn ? "page er section e navigate kora" : "navigate sections on this page");
+    if (offers.length === 0) offers.push(isHi ? "is page par aage ka step batana" : isBn ? "ei page e porer step bola" : "guide you on what to do next");
+
+    const offerText = offers.slice(0, 3).join(", ");
+    if (isHi) return "Main is page ko samajh gaya hoon: " + place + ". Yahan aap " + offerText + " kar sakte hain. Aap kya karna chahte hain?";
+    if (isBn) return "Ami ei page ta bujhechi: " + place + ". Ekhane apni " + offerText + " korte paren. Apni ki korte chan?";
+    return "I’ve got this page: " + place + (host && !title.includes(host) ? " (" + host + ")" : "") + ". You can " + offerText + " here. What do you want to do?";
   };
 
   const inspectPage = (opts?: { manual?: boolean; section?: "all"|"main"|"nav"|"dialog"|"aside"|"footer"|"form"; hint?: string }): void => {
@@ -1105,13 +1128,18 @@ export function App() {
     const clean = intent.trim();
     if (!clean) return;
     const decision = classifyIntent(clean, lastCandidateNamesRef.current);
-    console.info("[disha-intent] classify", { query: clean, ...decision });
+    console.info("[disha-intent] classify", { query: clean, ...decision, taskId: activeTaskIdRef.current || taskSeqRef.current + 1 });
     lastIntentRef.current = clean;
+    // Ensure task id exists (text/voice normally create it; this is a safety net).
+    if (activeTaskIdRef.current === 0) beginNewTask("command");
+    const taskId = activeTaskIdRef.current;
     if (decision.mode === "general_query") {
       pendingIntentRef.current = null;
-      void requestGeneralAnswer(clean);
+      pendingTaskIdRef.current = 0;
+      void requestGeneralAnswer(clean, taskId);
       return;
     }
+    pendingTaskIdRef.current = taskId;
     pendingIntentRef.current = clean;
     inspectPage();
   };
@@ -1119,7 +1147,10 @@ export function App() {
   autoAdvanceRef.current = autoAdvance;
 
   const startRecording = async (): Promise<void> => {
-    if (isRecording) return;
+    if (isRecording) {
+      // If user taps again, treat as interruption/restart.
+      stopRecording();
+    }
     // Barge-in: stop TTS immediately and cancel stale turn.
     stopSpeaking();
     beginNewTask("voice-barge-in");
@@ -1184,8 +1215,9 @@ export function App() {
   const stopRecording = (): void => {
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== "inactive") {
-      recorder.stop();
+      try { recorder.stop(); } catch {}
     }
+    setIsRecording(false);
   };
 
   const confirmPendingClick = (): void => {
