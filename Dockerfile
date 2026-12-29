@@ -14,6 +14,8 @@ COPY packages/agent-config/package.json packages/agent-config/package.json
 COPY packages/crawler/package.json packages/crawler/package.json
 
 RUN npm ci --no-audit --no-fund
+# Ensure Linux native binary is present for Tailwind oxide in container builds.
+RUN npm install --no-save --no-audit --no-fund @tailwindcss/oxide-linux-x64-gnu@4.3.3
 
 COPY . .
 RUN npm run build
