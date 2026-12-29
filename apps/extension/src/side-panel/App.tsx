@@ -246,6 +246,10 @@ export function App() {
   const inspectRequestedRef = useRef(false);
   const guidanceRef = useRef<GuidanceState>(createGuidanceState());
   const lastSnapshotRef = useRef<any>(null);
+  const taskSeqRef = useRef(0);
+  const activeTaskIdRef = useRef(0);
+  const lastResultRef = useRef<string>("");
+  const pendingTaskIdRef = useRef<number>(0);
   const lastTargetIdRef = useRef<string | null>(null);
   const lastAdvanceKeyRef = useRef<string>("");
   const autoAdvanceTimerRef = useRef<number | null>(null);
@@ -350,6 +354,7 @@ export function App() {
           const g = guidanceRef.current;
           if (changed && g.active && g.awaitingUserAction) {
             console.info("[disha-guidance] page-state change detected; requesting snapshot to verify/advance", { from: previous.signature, to: message.signature });
+            pendingTaskIdRef.current = activeTaskIdRef.current;
             pendingIntentRef.current = "__GUIDANCE_ADVANCE__";
             setTimeout(() => inspectPage(), 400);
           }
@@ -451,12 +456,20 @@ export function App() {
       const pendingIntent = pendingIntentRef.current;
       if (pendingIntent) {
         pendingIntentRef.current = null;
+        const taskId = pendingTaskIdRef.current || activeTaskIdRef.current;
+        if (isStaleTask(taskId)) {
+          console.info("[disha-task] ignoring stale snapshot result", { taskId, active: activeTaskIdRef.current });
+          return;
+        }
         if (pendingIntent === "__GUIDANCE_ADVANCE__") {
           console.info("[disha-guidance] snapshot received for advance/verify");
           void advanceGuidanceAfterPageChange(snapshot);
+        } else if (pendingIntent === "__GUIDANCE_REGROUND__") {
+          console.info("[disha-guidance] snapshot received for reground retry", { signature: snapshot.signature, candidates: snapshot.candidates?.length, taskId });
+          void narrateGuidanceStep(snapshot, taskId);
         } else {
-          console.info("[disha-voice] snapshot received -> guidance loop", { pendingIntent, signature: snapshot.signature, candidates: snapshot.candidates?.length });
-          void startGuidanceTask(pendingIntent, snapshot);
+          console.info("[disha-voice] snapshot received -> guidance loop", { pendingIntent, signature: snapshot.signature, candidates: snapshot.candidates?.length, taskId });
+          void startGuidanceTask(pendingIntent, snapshot, taskId);
         }
       } else {
         const shouldAsk = inspectRequestedRef.current || lastGreetedSignatureRef.current !== snapshot.signature;
@@ -551,6 +564,32 @@ export function App() {
     }).catch(() => undefined);
   };
 
+  const beginNewTask = (reason: string): number => {
+    taskSeqRef.current += 1;
+    const taskId = taskSeqRef.current;
+    activeTaskIdRef.current = taskId;
+    pendingIntentRef.current = null;
+    inspectRequestedRef.current = false;
+    guidanceRef.current = createGuidanceState();
+    setPendingClick(null);
+    if (autoAdvanceTimerRef.current) { window.clearTimeout(autoAdvanceTimerRef.current); autoAdvanceTimerRef.current = null; }
+    cancelPageWork(currentTurnRef.current ?? undefined);
+    console.info("[disha-task] new task", { taskId, reason });
+    return taskId;
+  };
+  const isStaleTask = (taskId: number): boolean => taskId !== activeTaskIdRef.current;
+
+  const invalidateActiveTask = (reason: string): void => {
+    activeTaskIdRef.current = taskSeqRef.current + 1000000; // invalidate any in-flight task
+    pendingIntentRef.current = null;
+    pendingTaskIdRef.current = 0;
+    inspectRequestedRef.current = false;
+    guidanceRef.current = createGuidanceState();
+    setPendingClick(null);
+    if (autoAdvanceTimerRef.current) { window.clearTimeout(autoAdvanceTimerRef.current); autoAdvanceTimerRef.current = null; }
+    console.info("[disha-task] invalidated", { reason });
+  };
+
   const handleBargeIn = (turnId?: string): void => {
     const stoppedAfterMs =
       lastAgentSpeechAtRef.current === null
@@ -581,6 +620,7 @@ export function App() {
           : "Interruption detected. Stale page guidance was cancelled.",
     );
     dispatch({ type: "interrupt" });
+    invalidateActiveTask("barge-in");
     cancelPageWork(turnId);
   };
 
@@ -723,7 +763,7 @@ export function App() {
     });
   };
 
-  const inspectPage = (opts?: { manual?: boolean }): void => {
+  const inspectPage = (opts?: { manual?: boolean; section?: "all"|"main"|"nav"|"dialog"|"aside"|"footer"|"form"; hint?: string }): void => {
     const port = portRef.current;
     if (!connectedRef.current || !port) {
       return;
@@ -736,11 +776,20 @@ export function App() {
       inspectRequestedRef.current = true;
     }
     const turnId = nextClientTurnId();
+    const intentHint = (opts?.hint ?? pendingIntentRef.current ?? "").trim();
+    const q = intentHint.toLowerCase();
+    const inferredSection = opts?.section
+      ?? (/\b(nav|menu|sidebar|header|tab|repositories|repository|profile|settings)\b/.test(q) ? "nav" : undefined)
+      ?? (/\b(form|field|input|email|name|search|api key|password|otp|aadhaar|pan)\b/.test(q) ? "form" : undefined)
+      ?? (/\b(dialog|popup|modal)\b/.test(q) ? "dialog" : undefined)
+      ?? "all";
     const request = PageSnapshotRequestSchema.parse({
       method: "page_snapshot",
       disha_session_id: sessionId,
       turnId,
       reason: "Inspect the active page from the side panel",
+      ...(intentHint && intentHint !== "__GUIDANCE_ADVANCE__" ? { hint: intentHint.slice(0, 120) } : {}),
+      section: inferredSection,
     });
     currentTurnRef.current = turnId;
     inspectStartedAtRef.current = performance.now();
@@ -913,22 +962,50 @@ export function App() {
     if (!value) {
       return;
     }
+    stopSpeaking();
+    beginNewTask("new-text-command");
     setSentText(value);
     setTyped("");
     dispatch({ type: "text" });
     requestGuidanceRef.current(value);
   };
 
-  const narrateGuidanceStep = async (snapshot: any): Promise<void> => {
+  const narrateGuidanceStep = async (snapshot: any, taskId: number): Promise<void> => {
     const g = guidanceRef.current;
-    if (!g.active || g.stepIndex >= g.steps.length) return;
+    if (isStaleTask(taskId) || !g.active || g.stepIndex >= g.steps.length) return;
     const step = g.steps[g.stepIndex];
     const grounded = groundSubGoal(step.subGoal, snapshot);
-    g.lastGroundedTargetId = grounded?.candidate?.id ?? null;
-    g.awaitingUserAction = Boolean(grounded);
+    if (!grounded) {
+      // Strict: do not guess/click. Retry once with a focused section snapshot.
+      if (g.reGroundFailures < 1) {
+        g.reGroundFailures += 1;
+        const q = step.subGoal.toLowerCase();
+        const section = (/\b(nav|menu|sidebar|header|tab|repositories|repository|profile|settings)\b/.test(q) ? "nav"
+          : /\b(form|field|input|search|api key|email|name)\b/.test(q) ? "form"
+          : /\b(dialog|popup|modal)\b/.test(q) ? "dialog" : "main") as any;
+        console.warn("[disha-guidance] no grounded target; retrying section snapshot", { subGoal: step.subGoal, section, taskId });
+        pendingTaskIdRef.current = taskId;
+        pendingIntentRef.current = "__GUIDANCE_REGROUND__";
+        inspectPage({ section, hint: step.subGoal });
+        return;
+      }
+      g.active = false;
+      g.awaitingUserAction = false;
+      g.lastGroundedTargetId = null;
+      setPendingClick(null);
+      lastResultRef.current = "not-found";
+      console.warn("[disha-guidance] no grounded target after retry", { subGoal: step.subGoal, taskId });
+      const msg = "Hey, I am not able to get it. You may check yourself.";
+      setNotice(msg);
+      await speakText(msg);
+      return;
+    }
+    g.reGroundFailures = 0;
+    g.lastGroundedTargetId = grounded.candidate.id;
+    g.awaitingUserAction = true;
     g.lastSignature = computePageSignature(snapshot);
     const instruction = buildInstruction(g, grounded);
-    console.info("[disha-guidance] narrate", { stepIndex: instruction.stepIndex, total: instruction.totalSteps, targetId: instruction.targetElementId, label: instruction.targetLabel, subGoal: step.subGoal });
+    console.info("[disha-guidance] narrate", { stepIndex: instruction.stepIndex, total: instruction.totalSteps, targetId: instruction.targetElementId, label: instruction.targetLabel, subGoal: step.subGoal, score: grounded.score });
     let autoClicked = false;
     if (instruction.targetElementId) {
       lastTargetIdRef.current = instruction.targetElementId;
@@ -945,7 +1022,7 @@ export function App() {
           g.awaitingUserAction = true;
           postPanelMessage(port, { type: "panel:bridge", sessionId, requestId: createPrefixedId("req"), request: { method: "page_click", disha_session_id: sessionId, turnId, id: instruction.targetElementId } });
           setNotice(instruction.instruction + " (Clicked automatically.)");
-          console.info("[disha-guidance] auto-click (approved)", { targetId: instruction.targetElementId });
+          console.info("[disha-guidance] auto-click (approved)", { targetId: instruction.targetElementId, name: target?.name });
         }
       } else if (safeRole && !isTypeTarget && !target?.sensitive) {
         const turnId = currentTurnRef.current ?? createPrefixedId("turn");
@@ -954,6 +1031,7 @@ export function App() {
         setPendingClick(null);
       }
     }
+    if (isStaleTask(taskId)) return;
     if (!autoClicked) {
       setNotice(instruction.instruction + ((instruction.targetElementId && !autoClickApprovedRef.current) ? " (Press \"Confirm click\" to proceed.)" : ""));
       await speakText(instruction.instruction);
@@ -962,23 +1040,25 @@ export function App() {
     }
   };
 
-  const startGuidanceTask = async (task: string, snapshot: any): Promise<void> => {
+  const startGuidanceTask = async (task: string, snapshot: any, taskId: number): Promise<void> => {
     const origin = normalizeBackendOrigin(backendOriginInput);
     dispatch({ type: "think" });
     try {
       const res = await fetch(`${origin}/api/page-guidance-plan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: task, language, snapshot: { url: snapshot?.url, title: snapshot?.title, text: snapshot?.text, candidates: snapshot?.candidates?.map((c: any)=>({role:c.role,name:c.name,region:c.region,sensitive:c.sensitive})) } }),
+        body: JSON.stringify({ query: task, language, previous: { lastCommand: lastIntentRef.current, lastResult: lastResultRef.current }, snapshot: { url: snapshot?.url, title: snapshot?.title, text: snapshot?.text, candidates: snapshot?.candidates?.map((c: any)=>({role:c.role,name:c.name,region:c.region,sensitive:c.sensitive})) } }),
       });
       const plan = await res.json().catch(()=>null);
       console.info("[disha-guidance] plan", { status: res.status, plan });
+      if (isStaleTask(taskId)) return;
       if (!res.ok || !plan) throw new Error("guidance plan failed");
-      if (plan.mode === "general_query") { guidanceRef.current = createGuidanceState(); await requestGeneralAnswer(task); return; }
+      if (plan.mode === "general_query") { guidanceRef.current = createGuidanceState(); await requestGeneralAnswer(task, taskId); return; }
       const steps = Array.isArray(plan.steps) && plan.steps.length ? plan.steps : [{ stepId: "step-1", subGoal: task }];
       guidanceRef.current = { active: true, task, steps, stepIndex: 0, lastSignature: computePageSignature(snapshot), reGroundFailures: 0, awaitingUserAction: false, lastGroundedTargetId: null };
-      await narrateGuidanceStep(snapshot);
+      await narrateGuidanceStep(snapshot, taskId);
     } catch (err) {
+      if (isStaleTask(taskId)) return;
       console.warn("[disha-guidance] start failed", err);
       await runPlanRef.current?.(task, snapshot);
     }
@@ -986,16 +1066,17 @@ export function App() {
 
   const advanceGuidanceAfterPageChange = async (snapshot: any): Promise<void> => {
     const g = guidanceRef.current;
-    if (!g.active) return;
+    const taskId = activeTaskIdRef.current;
+    if (isStaleTask(taskId) || !g.active) return;
     const sig = computePageSignature(snapshot);
     if (sig === g.lastSignature) return;
     console.info("[disha-guidance] page changed, advancing", { from: g.stepIndex, total: g.steps.length });
     g.stepIndex += 1; g.reGroundFailures = 0; g.awaitingUserAction = false;
-    if (g.stepIndex >= g.steps.length) { g.active = false; const msg = "Done. That was the last step."; setNotice(msg); await speakText(msg); return; }
-    await narrateGuidanceStep(snapshot);
+    if (g.stepIndex >= g.steps.length) { g.active = false; lastResultRef.current = "completed"; const msg = "Done. That was the last step."; setNotice(msg); await speakText(msg); return; }
+    await narrateGuidanceStep(snapshot, taskId);
   };
 
-  async function requestGeneralAnswer(query: string): Promise<void> {
+  async function requestGeneralAnswer(query: string, taskId = activeTaskIdRef.current): Promise<void> {
     const origin = normalizeBackendOrigin(backendOriginInput);
     const turnId = createPrefixedId("turn");
     currentTurnRef.current = turnId;
@@ -1041,7 +1122,7 @@ export function App() {
     if (isRecording) return;
     // Barge-in: stop TTS immediately and cancel stale turn.
     stopSpeaking();
-    cancelPageWork(currentTurnRef.current ?? undefined);
+    beginNewTask("voice-barge-in");
     const origin = normalizeBackendOrigin(backendOriginInput);
 
     // Reliable REST STT path (Step 6/5). Realtime WS STT exists but is best-effort.

@@ -14,6 +14,7 @@ export const PageSnapshotRequestSchema = z
     turnId,
     reason: z.string().min(1),
     hint: z.string().optional(),
+    section: z.enum(["all","main","nav","dialog","aside","footer","form"]).optional(),
   })
   .strict();
 

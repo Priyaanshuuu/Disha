@@ -30,6 +30,7 @@ export interface SnapshotSource {
   title: string;
   text: string;
   hint?: string;
+  section?: "all" | "main" | "nav" | "dialog" | "aside" | "footer" | "form";
   viewport?: Viewport;
   ts?: number;
 }

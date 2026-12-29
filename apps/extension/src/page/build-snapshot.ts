@@ -95,6 +95,17 @@ function rank(view: ElementView, source: SnapshotSource): number {
   if (view.region === "nav" || view.region === "aside" || view.region === "footer") score -= 10;
   // Slight boost for form-like controls (helps central forms).
   if (["textbox", "combobox", "button", "searchbox", "checkbox", "radio"].includes(view.role) && view.region !== "nav") score += 4;
+  // On-demand section focus ("second thing"): strongly prefer requested section.
+  const sec = source.section;
+  if (sec && sec !== "all") {
+    if (sec === "form") {
+      if (["textbox","searchbox","combobox","spinbutton","checkbox","radio","button"].includes(view.role)) score += 60;
+      if (view.region === "main" || view.region === "dialog") score += 20;
+    } else {
+      if (view.region === sec) score += 80;
+      else score -= 15;
+    }
+  }
   if (view.sensitive) {
     score -= 5;
   }
@@ -172,12 +183,18 @@ export function buildSnapshotFromElements(
     console.debug("[disha-snapshot] pinned hint candidates", { hint: source.hint, count: pinned.length, names: pinned.map((v) => v.name).slice(0, 10) });
   }
 
-  const cap = limits.maxCandidates;
+  const requestedSection = source.section && source.section !== "all" ? source.section : null;
+  const cap = requestedSection ? Math.max(limits.maxCandidates, 160) : limits.maxCandidates;
   const pinnedKept = pinned.slice(0, cap);
   // Balanced whole-page coverage: nav + main + dialog + footer/aside/other.
   const buckets: Record<string, ElementView[]> = { dialog: [], main: [], nav: [], aside: [], footer: [], other: [] };
   for (const v of rest) (buckets[v.region ?? "other"] ?? buckets.other).push(v);
-  const order = ["main", "nav", "dialog", "other", "aside", "footer"] as const;
+  const order = requestedSection === "nav" ? ["nav","main","dialog","other","aside","footer"] as const
+    : requestedSection === "dialog" ? ["dialog","main","nav","other","aside","footer"] as const
+    : requestedSection === "aside" ? ["aside","main","nav","dialog","other","footer"] as const
+    : requestedSection === "footer" ? ["footer","main","nav","dialog","other","aside"] as const
+    : requestedSection === "form" ? ["main","dialog","nav","other","aside","footer"] as const
+    : ["main", "nav", "dialog", "other", "aside", "footer"] as const;
   const picked: ElementView[] = [];
   const seen = new Set<ElementView>();
   // Round-robin so we don't lose side nav or main content.

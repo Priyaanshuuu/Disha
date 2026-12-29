@@ -5,6 +5,10 @@ import { sarvamJson, resolveSarvamConfig, SarvamError } from "../../../lib/sarva
 const Req = z.object({
   query: z.string().min(1).max(2000),
   language: z.string().min(1).optional(),
+  previous: z.object({
+    lastCommand: z.string().optional(),
+    lastResult: z.string().optional(),
+  }).optional(),
   snapshot: z.object({
     url: z.string().optional(),
     title: z.string().optional(),
@@ -23,7 +27,7 @@ export async function POST(request: Request): Promise<Response> {
   const raw = await request.json().catch(() => null);
   const parsed = Req.safeParse(raw);
   if (!parsed.success) return json({ error: "Invalid request" }, 400);
-  const { query, language, snapshot } = parsed.data;
+  const { query, language, snapshot, previous } = parsed.data;
   const config = resolveSarvamConfig();
   if (!config) return json({ error: "Sarvam not configured" }, 503);
 
@@ -35,10 +39,11 @@ export async function POST(request: Request): Promise<Response> {
     "Output shape: {\"mode\":\"page_task\"|\"general_query\",\"task\":string,\"steps\":[{\"stepId\":string,\"subGoal\":string}]}",
     "If the query is general knowledge not about using the current page, return mode=general_query and steps=[].",
     "For page_task: produce 2-6 short ordered sub-goals. One action per step. Use visible page labels when possible.",
+    "Use previous context only when the new query clearly refers to it; otherwise follow the new query.",
     "Never include sensitive values. Never tell user to type OTP/Aadhaar/PAN/password/CVV.",
     `Keep subGoal text short and in ${lang} when natural.`,
   ].join("\n");
-  const user = JSON.stringify({ query, page: { url: snapshot?.url, title: snapshot?.title, text: (snapshot?.text || "").slice(0, 1200), candidates } });
+  const user = JSON.stringify({ query, previous: previous ?? null, page: { url: snapshot?.url, title: snapshot?.title, text: (snapshot?.text || "").slice(0, 1200), candidates } });
   try {
     const result = await sarvamJson<any>(config, {
       path: "/v1/chat/completions",

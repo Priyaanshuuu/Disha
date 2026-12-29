@@ -454,7 +454,7 @@ function collectText(document: Document): string {
 
 export function createPageSnapshot(
   document: Document,
-  options: { hint?: string; now?: number } = {},
+  options: { hint?: string; section?: "all"|"main"|"nav"|"dialog"|"aside"|"footer"|"form"; now?: number } = {},
 ): Snapshot {
   const viewportWindow = document.defaultView;
   const source: SnapshotSource = {
@@ -462,6 +462,7 @@ export function createPageSnapshot(
     title: document.title,
     text: collectText(document),
     hint: options.hint,
+    section: options.section,
     viewport: {
       width: viewportWindow?.innerWidth ?? 1280,
       height: viewportWindow?.innerHeight ?? 720,

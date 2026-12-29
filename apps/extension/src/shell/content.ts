@@ -70,6 +70,7 @@ export function startContent(
         }
         const snapshot = createPageSnapshot(pageDocument, {
           hint,
+          section: (request as any).section,
         });
         return {
           ok: true,
