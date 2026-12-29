@@ -172,3 +172,12 @@ Notes:
 - Complex/dynamic/cross-origin iframe-heavy pages may be partially visible.
 - Realtime WS STT/TTS is best-effort; REST STT/TTS is the stable default.
 - Best on known/public/simple flows; complex logged-in apps may need more tuning.
+
+
+## 13) Trade-offs & future improvements
+
+- **Latency vs reliability:** REST STT/TTS is the default because it is more reliable right now; realtime WS streaming can reduce latency but needs more protocol/stream tuning.
+- **Snapshot size vs understanding:** We send a redacted structured snapshot (safer and cheaper) instead of full raw DOM/screenshots. This improves privacy and speed, but can miss context on complex pages.
+- **Safety vs automation:** Disha auto-clicks only safe non-sensitive targets (with approval controls) and never fills secrets. This is safer, but some steps remain manual by design.
+- **Heuristic grounding vs model-heavy grounding:** Fast local grounding reduces cost/latency, but hard pages may need stronger AX/visual + model-assisted grounding.
+- **Future work:** better realtime voice pipeline, lower end-to-end latency (better infra/specs), stronger page understanding (AX/iframe/visual fallback), better interruption/context memory, and broader site-flow coverage. I’ll keep improving the voice-agent experience regardless of outcome.
